@@ -23,7 +23,12 @@ export class ParticleSystem {
   private readonly colAttr: THREE.BufferAttribute;
   public readonly points: THREE.Points;
 
-  private readonly snowUniforms: { uTime: { value: number } };
+  private readonly snowUniforms: {
+    uTime: { value: number };
+    uSpeed: { value: number };
+    uColor: { value: THREE.Color };
+    uSize: { value: number };
+  };
   public readonly snowfall: THREE.Points;
 
   constructor(puffTex: THREE.Texture, maxParticles = 320, snowCount = 380) {
@@ -50,7 +55,7 @@ export class ParticleSystem {
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
 
-    // 100% GPU-animated snowfall (zero CPU vertex loop / zero frame jitter!)
+    // 100% GPU-animated atmosphere (snowfall / monsoon rain / glowing canyon mist!)
     const snowPos = new Float32Array(snowCount * 3);
     const snowSeed = new Float32Array(snowCount);
     for (let i = 0; i < snowCount; i++) {
@@ -63,7 +68,12 @@ export class ParticleSystem {
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
     snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeed, 1));
 
-    this.snowUniforms = { uTime: { value: 0 } };
+    this.snowUniforms = {
+      uTime: { value: 0 },
+      uSpeed: { value: 1.0 },
+      uColor: { value: new THREE.Color('#f2f7ff') },
+      uSize: { value: 1.0 }
+    };
     const snowMat = new THREE.ShaderMaterial({
       uniforms: this.snowUniforms,
       transparent: true,
@@ -71,31 +81,59 @@ export class ParticleSystem {
       vertexShader: /* glsl */ `
         attribute float aSeed;
         uniform float uTime;
+        uniform float uSpeed;
+        uniform float uSize;
         varying float vAlpha;
         void main() {
           vec3 p = position;
-          float fallSpeed = 2.1 + mod(aSeed, 1.8);
+          float fallSpeed = (2.1 + mod(aSeed, 1.8)) * uSpeed;
           p.y = mod(p.y - uTime * fallSpeed + 26.0, 26.0) - 4.0;
-          p.x += sin(uTime * 0.8 + aSeed) * 1.1;
+          p.x += sin(uTime * 0.8 + aSeed) * (uSpeed > 2.5 ? 0.25 : 1.1);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(95.0 / max(2.0, -mv.z), 1.5, 5.5);
-          vAlpha = smoothstep(46.0, 6.0, -mv.z) * 0.72;
+          gl_PointSize = clamp((95.0 * uSize) / max(2.0, -mv.z), 1.5, 8.5);
+          vAlpha = smoothstep(46.0, 6.0, -mv.z) * 0.78;
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uSpeed;
         varying float vAlpha;
         void main() {
           vec2 d = gl_PointCoord - 0.5;
-          float r = dot(d, d);
-          if (r > 0.25) discard;
-          float soft = pow(1.0 - r * 4.0, 1.5);
-          gl_FragColor = vec4(0.95, 0.97, 1.0, soft * vAlpha);
+          if (uSpeed > 2.5) {
+            // Crisp vertical monsoon rain streak!
+            float streak = smoothstep(0.14, 0.02, abs(d.x)) * smoothstep(0.5, 0.15, abs(d.y));
+            if (streak < 0.02) discard;
+            gl_FragColor = vec4(uColor, streak * vAlpha * 0.75);
+          } else {
+            float r = dot(d, d);
+            if (r > 0.25) discard;
+            float soft = pow(1.0 - r * 4.0, 1.5);
+            gl_FragColor = vec4(uColor, soft * vAlpha);
+          }
         }
       `
     });
     this.snowfall = new THREE.Points(snowGeo, snowMat);
     this.snowfall.frustumCulled = false;
+  }
+
+  public setAtmosphereMode(mode: 'none' | 'snow' | 'rain' | 'spores'): void {
+    this.snowfall.visible = mode !== 'none';
+    if (mode === 'rain') {
+      this.snowUniforms.uSpeed.value = 6.8;
+      this.snowUniforms.uColor.value.set('#9ec6f2');
+      this.snowUniforms.uSize.value = 1.9;
+    } else if (mode === 'spores') {
+      this.snowUniforms.uSpeed.value = 0.45;
+      this.snowUniforms.uColor.value.set('#66ffb2');
+      this.snowUniforms.uSize.value = 1.55;
+    } else {
+      this.snowUniforms.uSpeed.value = 1.0;
+      this.snowUniforms.uColor.value.set('#f2f7ff');
+      this.snowUniforms.uSize.value = 1.0;
+    }
   }
 
   public spawn(pos: THREE.Vector3, vel: { x: number; y: number; z: number }, colorHex: string, life = 0.55): void {

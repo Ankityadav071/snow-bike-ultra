@@ -512,3 +512,159 @@ html, body {
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* --- DELHI ROAD RASH OPEN-WORLD VIBE HUD --- */
+.delhi-subbar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(8, 18, 30, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  padding: 5px 10px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.delhi-subbar.show { display: flex; }
+.delhi-subbar strong { color: var(--gold); white-space: nowrap; }
+.delhi-road-name {
+  font-size: 9px;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: rgba(190, 224, 255, 0.85);
+}
+.delhi-mission-line {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.delhi-mission-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+
+.delhi-minimap {
+  position: absolute;
+  top: 108px;
+  right: 12px;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  display: none;
+  pointer-events: none;
+}
+.delhi-minimap.show { display: block; }
+
+.delhi-banter {
+  position: absolute;
+  left: 50%;
+  bottom: 132px;
+  transform: translate(-50%, 8px) scale(0.95);
+  max-width: 90%;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: rgba(18, 22, 32, 0.88);
+  border: 1.5px solid var(--gold);
+  color: #fff6d6;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.25;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.delhi-banter.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.delhi-controls {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.delhi-controls.show { display: flex; }
+
+.ctrl-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.action-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  background: rgba(10, 20, 34, 0.62);
+  color: #fff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  transition: transform 0.08s ease;
+}
+.action-btn:active { transform: scale(0.88); }
+.action-btn span.ico { font-size: 17px; line-height: 1; }
+.action-btn.fight {
+  width: 60px;
+  height: 60px;
+  background: rgba(214, 48, 32, 0.88);
+  border-color: rgba(255, 214, 140, 0.88);
+}
+.action-btn.nos {
+  background: rgba(226, 134, 10, 0.86);
+  border-color: rgba(255, 238, 168, 0.85);
+}
+.action-btn.horn {
+  background: rgba(14, 116, 168, 0.78);
+}
+
+.livery-row {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.livery-chip {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(10, 20, 34, 0.56);
+  color: #eef4fa;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.livery-chip.active {
+  background: #fff;
+  color: #0e1726;
+}
+

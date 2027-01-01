@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type SkyTheme = 'snow' | 'indian-subway';
+export type SkyTheme = 'snow' | 'indian-subway' | 'icy-canyon' | 'night-express';
 
 export interface SkySystem {
   mesh: THREE.Mesh;
@@ -33,6 +33,24 @@ export function createPhysicalSky(initialTheme: SkyTheme = 'snow'): SkySystem {
       uniforms.uHorizon.value.setRGB(0.78, 0.68, 0.56);
       uniforms.uSunWarm.value.setRGB(1.35, 0.86, 0.42);
       uniforms.uBounce.value.setRGB(0.22, 0.24, 0.28);
+    } else if (theme === 'icy-canyon') {
+      // Arctic emerald-cyan sunlit glacier gorge sky
+      sunDirection.set(0.64, 0.44, -0.62).normalize();
+      uniforms.uSunDir.value.copy(sunDirection);
+      uniforms.uZenith.value.setRGB(0.02, 0.22, 0.38);
+      uniforms.uMidSky.value.setRGB(0.08, 0.48, 0.58);
+      uniforms.uHorizon.value.setRGB(0.56, 0.84, 0.82);
+      uniforms.uSunWarm.value.setRGB(0.95, 1.18, 1.08);
+      uniforms.uBounce.value.setRGB(0.14, 0.44, 0.38);
+    } else if (theme === 'night-express') {
+      // Dramatic monsoon twilight / deep indigo-teal metro sky with warm city horizon glow!
+      sunDirection.set(-0.55, 0.48, -0.68).normalize();
+      uniforms.uSunDir.value.copy(sunDirection);
+      uniforms.uZenith.value.setRGB(0.01, 0.03, 0.11);
+      uniforms.uMidSky.value.setRGB(0.04, 0.09, 0.24);
+      uniforms.uHorizon.value.setRGB(0.16, 0.22, 0.38);
+      uniforms.uSunWarm.value.setRGB(0.75, 0.88, 1.25);
+      uniforms.uBounce.value.setRGB(0.05, 0.08, 0.15);
     } else {
       sunDirection.set(0.58, 0.34, -0.74).normalize();
       uniforms.uSunDir.value.copy(sunDirection);

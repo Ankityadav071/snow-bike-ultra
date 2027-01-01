@@ -19,9 +19,10 @@ import { InputManager } from './engine/InputManager';
 import { TrackSpline } from './track/TrackSpline';
 import { buildTrackWorld, type TrackWorld } from './track/TrackMesh';
 import { AssetsFactory } from './entities/AssetsFactory';
-import { PlayerRig } from './entities/Player';
+import { PlayerRig, type BikeLivery } from './entities/Player';
 import { TrailRibbon } from './entities/TrailRibbon';
 import { HUD, type ActiveLevelId } from './ui/HUD';
+import { DelhiGame } from './delhi/DelhiGame';
 
 interface LiveRamp extends RampSpec { halfW: number; triggered: boolean; }
 interface LiveObstacle { s: number; x: number; halfW: number; halfL: number; clearH: number; type: string; }
@@ -50,34 +51,50 @@ async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const hudRoot = document.getElementById('hud-root')!;
 
-  let activeLevel: ActiveLevelId = 'indian-subway';
+  let activeLevel: ActiveLevelId = 'delhi';
   let quality: QualityPreset = 'ultra';
+  let delhiGame: DelhiGame | null = null;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#9db8d4', 0.0014);
 
-  const camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.2, 680);
+  const camera = new THREE.PerspectiveCamera(62, 9 / 16, 0.2, 680);
   const pipeline = createRenderPipeline(canvas, scene, camera, quality);
-  const sky = createPhysicalSky(activeLevel);
+  const sky = createPhysicalSky('indian-subway');
   scene.add(sky.mesh);
-  scene.environment = sky.setTheme(activeLevel, pipeline.renderer);
+  scene.environment = sky.setTheme('indian-subway', pipeline.renderer);
 
   const audio = new AudioEngine();
   const hud = new HUD(hudRoot, activeLevel, quality, {
     onPlay: () => startGame(),
     onRestart: () => startGame(),
-    onToggleMute: () => { audio.unlock(); audio.setMuted(!audio.muted); hud.setMuted(audio.muted); },
+    onToggleMute: () => {
+      audio.unlock(); audio.setMuted(!audio.muted); hud.setMuted(audio.muted);
+      delhiGame?.setMuted(audio.muted);
+    },
     onToggleQuality: () => {
       quality = quality === 'ultra' ? 'high' : 'ultra';
       pipeline.setQuality(quality);
       hud.setQuality(quality);
       if (activeLevel === 'indian-subway') pipeline.bloomPass.strength = 0.16;
     },
-    onSelectLevel: (id) => { if (id !== activeLevel) switchLevel(id); }
+    onToggleWeather: () => {
+      if (delhiGame && activeLevel === 'delhi') {
+        audio.unlock();
+        hud.setWeatherIcon(delhiGame.toggleWeather());
+      }
+    },
+    onSelectLevel: (id) => { if (id !== activeLevel) switchLevel(id); },
+    onSelectLivery: (liv: BikeLivery) => player.setLivery(liv),
+    onDelhiFight: () => { audio.unlock(); delhiGame?.triggerFight(); },
+    onDelhiNos: () => { audio.unlock(); delhiGame?.triggerBoost(); },
+    onDelhiJump: () => { audio.unlock(); delhiGame?.triggerJump(); },
+    onDelhiHorn: () => { audio.unlock(); delhiGame?.triggerHorn(); },
+    onDelhiBrake: (held) => { delhiGame?.setBrake(held); }
   });
 
   const textures = await loadAllTextures(pipeline.renderer);
-  const particles = new ParticleSystem(textures.particlePuff, 280, 380);
+  const particles = new ParticleSystem(textures.particlePuff, 280, 420);
   scene.add(particles.points);
   scene.add(particles.snowfall);
 
@@ -90,6 +107,25 @@ async function bootstrap(): Promise<void> {
 
   let worldGroup = new THREE.Group();
   scene.add(worldGroup);
+
+  delhiGame = new DelhiGame(scene, pipeline.renderer, textures, sky, particles, audio, {
+    onCaption: (text) => hud.showBanter(text),
+    onToast: (msg, kind, dur) => hud.showToast(msg, kind, dur),
+    onState: (snap) => hud.updateDelhi(snap)
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (activeLevel !== 'delhi' || !delhiGame) return;
+    if (e.code === 'KeyF' || e.code === 'KeyE') delhiGame.triggerFight();
+    else if (e.code === 'KeyH') delhiGame.triggerHorn();
+    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') delhiGame.triggerBoost();
+    else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') delhiGame.triggerJump();
+    else if (e.code === 'KeyR') hud.setWeatherIcon(delhiGame.toggleWeather());
+    else if (e.code === 'KeyS' || e.code === 'ArrowDown') delhiGame.setBrake(true);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') delhiGame?.setBrake(false);
+  });
 
   let spline: TrackSpline;
   let trackLength = SUBWAY_LENGTH;
@@ -128,13 +164,26 @@ async function bootstrap(): Promise<void> {
     snowRamps = []; snowObstacles = []; snowCheckpoints = [];
     subwayWorld = null;
 
+    if (id === 'delhi' && delhiGame) {
+      trail.mesh.visible = false;
+      player.shadowBlob.visible = true;
+      worldGroup.add(delhiGame.world.group);
+      pipeline.bloomPass.strength = quality === 'ultra' ? 0.24 : 0.16;
+      hud.configureLevel('delhi', 100, []);
+      delhiGame.activate();
+      camInit = false;
+      state.mode = 'title';
+      hud.setMode('title');
+      return;
+    }
+
     if (id === 'indian-subway') {
       scene.environment = sky.setTheme('indian-subway', pipeline.renderer);
       scene.fog = new THREE.FogExp2('#98b4cf', 0.00105);
       pipeline.sunLight.color.set('#ffe0ae');
       pipeline.sunLight.intensity = 2.85;
       pipeline.bloomPass.strength = quality === 'ultra' ? 0.22 : 0.16;
-      particles.snowfall.visible = false;
+      particles.setAtmosphereMode('none');
       trail.mesh.visible = false;
 
       spline = new TrackSpline(SUBWAY_CONTROL_PTS, SUBWAY_TOTAL);
@@ -154,7 +203,7 @@ async function bootstrap(): Promise<void> {
       pipeline.sunLight.color.set('#ffefd2');
       pipeline.sunLight.intensity = 2.45;
       pipeline.bloomPass.strength = quality === 'ultra' ? 0.34 : 0.22;
-      particles.snowfall.visible = true;
+      particles.setAtmosphereMode('snow');
       trail.mesh.visible = true;
       (trail.mesh.material as THREE.MeshBasicMaterial).opacity = 0.52;
 
@@ -307,7 +356,18 @@ async function bootstrap(): Promise<void> {
     trail.reset(); hud.resetProgress(); hud.setMode(state.mode);
   }
 
-  function startGame(): void { audio.unlock(); resetRun(true); audio.jump(); input.vibrate(20); }
+  function startGame(): void {
+    audio.unlock();
+    if (activeLevel === 'delhi' && delhiGame) {
+      state.mode = 'playing';
+      hud.setMode('playing');
+      delhiGame.start();
+      audio.jump();
+      input.vibrate(20);
+      return;
+    }
+    resetRun(true); audio.jump(); input.vibrate(20);
+  }
 
   function triggerCrash(msg = 'CRASH! RETRY'): void {
     state.mode = 'crashed'; state.crashTimer = 0.68; state.shakeTimer = 0.28; state.crashFlash = 0.85;
@@ -576,6 +636,30 @@ async function bootstrap(): Promise<void> {
     lastTime = now;
     elapsed += frameDt;
 
+    if (activeLevel === 'delhi' && delhiGame) {
+      const dragNorm = input.consumeDragNormalized();
+      const res = delhiGame.step(
+        frameDt,
+        elapsed,
+        dragNorm,
+        input.keyDirection(),
+        player.root,
+        (steerTilt, vy, spd, squash, invuln, ducking, idle, boosting, shield) => {
+          player.updatePose(frameDt, steerTilt, vy, spd, squash, invuln, ducking, idle, elapsed, boosting, shield);
+        },
+        camera,
+        pipeline.sunLight
+      );
+      player.shadowBlob.position.set(res.snap.x, 0.045, res.snap.z);
+      player.shadowBlob.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0));
+      player.shadowBlob.scale.set(0.62, 1.48, 1);
+      delhiGame.drawMinimap(hud.getMinimapCanvas());
+      hud.tickToast(frameDt);
+      audio.updateAmbience(res.snap.speedKmh / 3.4, 0, res.snap.mode === 'playing', false, delhiGame.weather === 'barish', false);
+      pipeline.render(res.boostAmt, res.speedNorm, res.crashFlash);
+      return;
+    }
+
     if (state.mode === 'playing') {
       const dragNorm = input.consumeDragNormalized();
       if (Math.abs(dragNorm) > 0) {
@@ -597,7 +681,7 @@ async function bootstrap(): Promise<void> {
 
     const pf = spline.place(player.root, state.s, state.x, state.y);
     if (state.mode !== 'crashed' && state.mode !== 'finished') {
-      player.updatePose(frameDt, state.steerTilt, state.vy, state.speed, state.squash, state.invulnTimer, state.ducking, state.mode === 'title', elapsed);
+      player.updatePose(frameDt, state.steerTilt, state.vy, state.speed, state.squash, state.invulnTimer, state.ducking, state.mode === 'title', elapsed, state.boostTimer > 0, false);
     }
 
     if (state.mode === 'playing') {

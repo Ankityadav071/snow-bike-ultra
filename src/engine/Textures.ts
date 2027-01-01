@@ -46,6 +46,15 @@ export interface PBRTextureSet {
   warningChevron: THREE.Texture;
   billboardMetro: THREE.Texture;
   billboardChai: THREE.Texture;
+  // v4 premium multi-level textures
+  facadeNormal: THREE.Texture;
+  canyonIceAlbedo: THREE.Texture;
+  canyonIceNormal: THREE.Texture;
+  canyonCliffAlbedo: THREE.Texture;
+  canyonCliffNormal: THREE.Texture;
+  jungleFrond: THREE.Texture;
+  neonMumbai: THREE.Texture;
+  neonExpress: THREE.Texture;
 }
 
 function loadTex(
@@ -97,7 +106,10 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     indianCoachBlue, vandeBharatSide,
     facadeOchre, facadeTerracotta, facadeTeal,
     neemFoliage, stationDadar, stationRajiv, steelTruss,
-    rajdhaniSide, warningChevron, billboardMetro, billboardChai
+    rajdhaniSide, warningChevron, billboardMetro, billboardChai,
+    facadeNormal, canyonIceAlbedo, canyonIceNormal,
+    canyonCliffAlbedo, canyonCliffNormal, jungleFrond,
+    neonMumbai, neonExpress
   ] = await Promise.all([
     loadTex(loader, 'snow_albedo.png', true, aniso, 2, 74),
     loadTex(loader, 'snow_normal.png', false, aniso, 2, 74),
@@ -141,7 +153,15 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     loadTex(loader, 'rajdhani_side.png', true, aniso, 1, 1, true, true),
     loadTex(loader, 'warning_chevron_rgba.png', true, aniso, 1, 3, true, false),
     loadTex(loader, 'billboard_metro.png', true, aniso, 1, 1, true, true),
-    loadTex(loader, 'billboard_chai.png', true, aniso, 1, 1, true, true)
+    loadTex(loader, 'billboard_chai.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'facade_normal.png', false, aniso, 1, 1, true, true),
+    loadTex(loader, 'canyon_ice_albedo.png', true, aniso, 2, 72),
+    loadTex(loader, 'canyon_ice_normal.png', false, aniso, 2, 72),
+    loadTex(loader, 'canyon_cliff_albedo.png', true, aniso, 1, 1),
+    loadTex(loader, 'canyon_cliff_normal.png', false, aniso, 1, 1),
+    loadTex(loader, 'jungle_frond_rgba.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'neon_mumbai.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'neon_express.png', true, aniso, 1, 1, true, true)
   ]);
 
   return {
@@ -161,6 +181,9 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     indianCoachBlue, vandeBharatSide,
     facadeOchre, facadeTerracotta, facadeTeal,
     neemFoliage, stationDadar, stationRajiv, steelTruss,
-    rajdhaniSide, warningChevron, billboardMetro, billboardChai
+    rajdhaniSide, warningChevron, billboardMetro, billboardChai,
+    facadeNormal, canyonIceAlbedo, canyonIceNormal,
+    canyonCliffAlbedo, canyonCliffNormal, jungleFrond,
+    neonMumbai, neonExpress
   };
 }

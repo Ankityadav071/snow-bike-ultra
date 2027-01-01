@@ -5,6 +5,8 @@ import * as THREE from 'three';
  * Built with smooth curves, ExtrudeGeometry fairings, TubeGeometry exhausts/rails,
  * arc mudguards, and CapsuleGeometry rider anatomy (zero boxy blocks!).
  */
+export type BikeLivery = 'blue' | 'gold' | 'red';
+
 export class PlayerRig {
   public readonly root = new THREE.Group();
   public readonly visual = new THREE.Group();
@@ -18,12 +20,18 @@ export class PlayerRig {
   private wheelAngle = 0;
   private readonly rearRadius = 0.44;
   private readonly frontRadius = 0.42;
+  private readonly bodyMat: THREE.MeshPhysicalMaterial;
+  private readonly accentMat: THREE.MeshPhysicalMaterial;
+  private readonly frameAccentMat: THREE.MeshPhysicalMaterial;
+  private readonly helmetMat: THREE.MeshPhysicalMaterial;
+  private readonly flameCones: THREE.Mesh[] = [];
+  private readonly shieldBubble: THREE.Mesh;
 
   constructor() {
     this.root.add(this.visual);
     this.visual.add(this.bikeBody);
 
-    // Rich PBR automotive & moto materials
+    // Rich PBR automotive & moto materials (switchable liveries!)
     const matBlue = new THREE.MeshPhysicalMaterial({
       color: '#0e60cf',
       roughness: 0.14,
@@ -32,6 +40,7 @@ export class PlayerRig {
       clearcoatRoughness: 0.06,
       envMapIntensity: 1.9
     });
+    this.bodyMat = matBlue;
     const matWhite = new THREE.MeshPhysicalMaterial({
       color: '#e8eef5',
       roughness: 0.18,
@@ -39,6 +48,7 @@ export class PlayerRig {
       clearcoat: 0.9,
       envMapIntensity: 1.6
     });
+    this.accentMat = matWhite;
     const matAlloy = new THREE.MeshStandardMaterial({
       color: '#bac6d4',
       roughness: 0.26,
@@ -83,6 +93,7 @@ export class PlayerRig {
       metalness: 0.24,
       clearcoat: 0.8
     });
+    this.frameAccentMat = matRed;
     const matHelmet = new THREE.MeshPhysicalMaterial({
       color: '#f0f4f8',
       roughness: 0.14,
@@ -91,6 +102,7 @@ export class PlayerRig {
       clearcoatRoughness: 0.06,
       envMapIntensity: 1.8
     });
+    this.helmetMat = matHelmet;
     const matVisor = new THREE.MeshPhysicalMaterial({
       color: '#123e73',
       roughness: 0.05,
@@ -505,6 +517,23 @@ export class PlayerRig {
       this.riderGroup.add(boot);
     });
 
+    // Translucent emerald/cyan Energy Shield bubble (visible when shield pickup active!)
+    this.shieldBubble = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.38, 2),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0.25, 1.6, 1.35),
+        transparent: true,
+        opacity: 0.22,
+        wireframe: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    this.shieldBubble.scale.set(0.75, 0.92, 1.15);
+    this.shieldBubble.position.set(0, 1.05, 0.05);
+    this.shieldBubble.visible = false;
+    this.visual.add(this.shieldBubble);
+
     // Grounded contact shadow directly under bike wheels
     this.shadowBlob = new THREE.Mesh(
       new THREE.CircleGeometry(1.0, 24),
@@ -518,6 +547,31 @@ export class PlayerRig {
     this.shadowBlob.scale.set(0.6, 1.48, 1);
   }
 
+  public setLivery(livery: BikeLivery): void {
+    if (livery === 'gold') {
+      this.bodyMat.color.set('#1c2028');
+      this.bodyMat.metalness = 0.72;
+      this.bodyMat.roughness = 0.24;
+      this.accentMat.color.set('#f5be2e');
+      this.frameAccentMat.color.set('#f5be2e');
+      this.helmetMat.color.set('#181c22');
+    } else if (livery === 'red') {
+      this.bodyMat.color.set('#d91f26');
+      this.bodyMat.metalness = 0.48;
+      this.bodyMat.roughness = 0.14;
+      this.accentMat.color.set('#f5f7fa');
+      this.frameAccentMat.color.set('#f5f7fa');
+      this.helmetMat.color.set('#d91f26');
+    } else {
+      this.bodyMat.color.set('#0e60cf');
+      this.bodyMat.metalness = 0.56;
+      this.bodyMat.roughness = 0.14;
+      this.accentMat.color.set('#e8eef5');
+      this.frameAccentMat.color.set('#d62e2a');
+      this.helmetMat.color.set('#f0f4f8');
+    }
+  }
+
   public updatePose(
     dt: number,
     steerTilt: number,
@@ -527,7 +581,9 @@ export class PlayerRig {
     invulnTimer: number,
     ducking: boolean,
     idle: boolean,
-    elapsed: number
+    elapsed: number,
+    boosting = false,
+    shieldActive = false
   ): void {
     this.wheelAngle += (speed / this.rearRadius) * dt;
     this.rearWheel.rotation.x = -this.wheelAngle;
@@ -544,14 +600,33 @@ export class PlayerRig {
     // Sporty cornering lean + boost/jump pitch
     this.visual.rotation.z = THREE.MathUtils.lerp(this.visual.rotation.z, -steerTilt * 0.44, k);
     this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, -steerTilt * 0.15, k);
-    const targetPitch = Math.max(-0.22, Math.min(0.32, vy * 0.024));
+    const targetPitch = Math.max(-0.22, Math.min(0.32, vy * 0.024 + (boosting ? 0.045 : 0)));
     this.visual.rotation.x = THREE.MathUtils.lerp(this.visual.rotation.x, targetPitch, 1 - Math.exp(-10 * dt));
 
     // Rider tucks low aerodynamically on Swipe Down / Duck AND hangs into turns!
-    const targetTuck = ducking ? 0.56 : 0;
-    const targetRiderY = ducking ? 0.78 : 1.0;
+    const targetTuck = ducking ? 0.56 : boosting ? 0.28 : 0;
+    const targetRiderY = ducking ? 0.78 : boosting ? 0.94 : 1.0;
     this.riderGroup.rotation.x = THREE.MathUtils.lerp(this.riderGroup.rotation.x, targetTuck, k);
     this.riderGroup.position.y = THREE.MathUtils.lerp(this.riderGroup.position.y, targetRiderY, k);
     this.riderGroup.rotation.z = THREE.MathUtils.lerp(this.riderGroup.rotation.z, -steerTilt * 0.24, k);
+
+    // Animate nitro exhaust flames
+    for (let i = 0; i < this.flameCones.length; i++) {
+      const f = this.flameCones[i];
+      f.visible = boosting;
+      if (boosting) {
+        const pulse = 0.78 + Math.sin(elapsed * 55 + i * 2.3) * 0.28;
+        f.scale.set(0.95, pulse * 1.25, 0.95);
+      }
+    }
+
+    // Animate energy shield bubble
+    this.shieldBubble.visible = shieldActive;
+    if (shieldActive) {
+      this.shieldBubble.rotation.y = elapsed * 1.6;
+      this.shieldBubble.rotation.x = Math.sin(elapsed * 2.1) * 0.18;
+      const mat = this.shieldBubble.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.18 + Math.sin(elapsed * 6.5) * 0.06;
+    }
   }
 }
