@@ -142,9 +142,19 @@ export interface JourneyObstacle {
   halfW: number;
   halfL: number;
   clearH: number;
-  type: 'auto' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
+  type: 'auto' | 'truck' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
   clearedGiven?: boolean;
+  nearMissGiven?: boolean;
+  smashed?: boolean;
   mesh?: THREE.Object3D;
+  // Living traffic fields (moving autos & cruising highway trucks)
+  baseS?: number;
+  baseX?: number;
+  moveSpeed?: number;
+  targetX?: number;
+  minS?: number;
+  maxS?: number;
+  dodgeTimer?: number;
 }
 
 export interface JourneyBottle {
@@ -171,12 +181,15 @@ export interface JourneyWorld {
   group: THREE.Group;
   factory: AssetsFactory;
   water: WaterSystem;
+  ambientFx: THREE.Points;
   ramps: JourneyRamp[];
   obstacles: JourneyObstacle[];
   bottles: JourneyBottle[];
   checkpoints: JourneyCheckpoint[];
-  update(time: number, dt: number): void;
+  update(time: number, dt: number, playerPos?: THREE.Vector3, playerFwd?: THREE.Vector3, playerS?: number): void;
+  honkNear(playerS: number, playerX: number): boolean;
   resetCollectibles(): void;
+  resetTraffic(): void;
   resetRampsFrom(s: number): void;
 }
 
@@ -833,6 +846,258 @@ function buildInstancedNeemForest(
   return group;
 }
 
+/**
+ * Iconic painted Indian highway cargo truck (Tata-style wooden deck, colorful cab,
+ * tarpaulin canopy arch, glowing red taillights, yellow marker lamps, 6 rubber wheels).
+ */
+function createIndianTruck(
+  shared: {
+    matRubber: THREE.MeshStandardMaterial;
+    matDark: THREE.MeshStandardMaterial;
+    matGlass: THREE.MeshPhysicalMaterial;
+    matHeadlight: THREE.MeshBasicMaterial;
+    matTaillight: THREE.MeshBasicMaterial;
+    matShadow: THREE.MeshBasicMaterial;
+  },
+  cabColor = '#e65a18',
+  bodyColor = '#1e5b8c',
+  accentColor = '#f5c226'
+): THREE.Group {
+  const g = new THREE.Group();
+  const matCab = new THREE.MeshPhysicalMaterial({ color: cabColor, roughness: 0.34, metalness: 0.22, clearcoat: 0.65 });
+  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.72, metalness: 0.08 });
+  const matTrim = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.45, metalness: 0.25 });
+  const matTarp = new THREE.MeshStandardMaterial({ color: '#294e3b', roughness: 0.88 });
+  const matMarker = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 1.9, 0.3) });
+
+  // Ground shadow
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 8.2), shared.matShadow);
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.03;
+  g.add(sh);
+
+  // Chassis rails
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.36, 7.2), shared.matDark);
+  chassis.position.set(0, 0.78, 0.1);
+  g.add(chassis);
+
+  // Rear painted cargo box facing approaching camera (+Z)
+  const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.48, 1.85, 4.95), matBody);
+  cargo.position.set(0, 1.85, 1.15);
+  cargo.castShadow = true;
+  cargo.receiveShadow = true;
+  g.add(cargo);
+
+  // Bold saffron/yellow traditional painted stripes along rear & sides
+  const rearStripe = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.34, 4.98), matTrim);
+  rearStripe.position.set(0, 1.48, 1.15);
+  g.add(rearStripe);
+  const topStripe = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.22, 4.98), matCab);
+  topStripe.position.set(0, 2.52, 1.15);
+  g.add(topStripe);
+
+  // Rear wooden tailgate panel + bold "HORN OK PLEASE" yellow rectangle bar
+  const rearBoard = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.62, 0.12), matTrim);
+  rearBoard.position.set(0, 2.02, 3.64);
+  g.add(rearBoard);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.24, 0.18), shared.matDark);
+  bumper.position.set(0, 0.66, 3.68);
+  g.add(bumper);
+
+  // Curved canvas tarpaulin roof arched cleanly lengthwise over the cargo bed
+  const tarpShape = new THREE.Shape();
+  tarpShape.moveTo(-1.24, 0);
+  tarpShape.quadraticCurveTo(-1.24, 0.42, -0.78, 0.52);
+  tarpShape.lineTo(0.78, 0.52);
+  tarpShape.quadraticCurveTo(1.24, 0.42, 1.24, 0);
+  tarpShape.closePath();
+  const tarpGeo = new THREE.ExtrudeGeometry(tarpShape, {
+    depth: 4.88,
+    bevelEnabled: true,
+    bevelThickness: 0.04,
+    bevelSize: 0.03,
+    bevelSegments: 2
+  });
+  tarpGeo.translate(0, 0, -2.44);
+  const tarp = new THREE.Mesh(tarpGeo, matTarp);
+  tarp.position.set(0, 2.74, 1.15);
+  tarp.castShadow = true;
+  g.add(tarp);
+
+  // Front painted cab (-Z)
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.34, 2.05, 1.95), matCab);
+  cab.position.set(0, 1.88, -2.36);
+  cab.castShadow = true;
+  g.add(cab);
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.42, 0.85), matTrim);
+  crown.position.set(0, 3.04, -2.02);
+  g.add(crown);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.82, 0.08), shared.matGlass);
+  windshield.position.set(0, 2.25, -3.35);
+  g.add(windshield);
+
+  // Glowing HDR taillights & upper marker bulbs
+  [-0.95, 0.95].forEach((tx) => {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.08), shared.matTaillight);
+    tl.position.set(tx, 0.96, 3.66);
+    g.add(tl);
+    const mk = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), matMarker);
+    mk.position.set(tx * 1.15, 2.72, 3.64);
+    g.add(mk);
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.08), shared.matHeadlight);
+    hl.position.set(tx * 0.82, 1.15, -3.36);
+    g.add(hl);
+  });
+
+  // 6 heavy lugged truck wheels
+  const wGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 16);
+  wGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.36, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+  const wheelZ = [-2.35, 0.92, 2.26];
+  for (const wz of wheelZ) {
+    for (const wx of [-1.14, 1.14]) {
+      const tire = new THREE.Mesh(wGeo, shared.matRubber);
+      tire.position.set(wx, 0.46, wz);
+      tire.castShadow = true;
+      g.add(tire);
+      const rim = new THREE.Mesh(rimGeo, matTrim);
+      rim.position.set(wx, 0.46, wz);
+      g.add(rim);
+    }
+  }
+  return g;
+}
+
+/**
+ * Towering sculpted snow-capped Himalayan peaks framing the horizon across the journey!
+ */
+function buildDistantPeaks(spline: TrackSpline): THREE.Group {
+  const g = new THREE.Group();
+  const matRock = new THREE.MeshStandardMaterial({ color: '#47536a', roughness: 0.96, metalness: 0.02 });
+  const matSnow = new THREE.MeshStandardMaterial({ color: '#dce8f6', roughness: 0.86, metalness: 0.04 });
+
+  const peakCount = 26;
+  for (let i = 0; i < peakCount; i++) {
+    const s = 480 + i * 92;
+    const f = spline.getFrame(Math.min(TOTAL_LENGTH - 20, s));
+    const side = i % 2 === 0 ? -1 : 1;
+    const dist = 128 + (i % 4) * 34;
+    const h = 72 + ((i * 37) % 68);
+    const r = 56 + ((i * 23) % 34);
+    const peak = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), matRock);
+    base.position.y = h * 0.45;
+    peak.add(base);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.44, h * 0.44, 7), matSnow);
+    cap.position.y = h * 0.72;
+    peak.add(cap);
+    peak.position.copy(f.pos).addScaledVector(f.right, side * dist).addScaledVector(f.up, -14);
+    peak.rotation.y = i * 0.9;
+    g.add(peak);
+  }
+  // Grand summit backdrop directly past the finish line
+  const endF = spline.getFrame(TOTAL_LENGTH - 5);
+  [-110, 0, 115].forEach((ox, idx) => {
+    const h = idx === 1 ? 145 : 112;
+    const r = idx === 1 ? 105 : 88;
+    const peak = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), matRock);
+    base.position.y = h * 0.42;
+    peak.add(base);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.48, h * 0.48, 8), matSnow);
+    cap.position.y = h * 0.7;
+    peak.add(cap);
+    peak.position.copy(endF.pos).addScaledVector(endF.fwd, 195).addScaledVector(endF.right, ox).addScaledVector(endF.up, -18);
+    g.add(peak);
+  });
+  return g;
+}
+
+/**
+ * Overhead festive warm glowing string lights (festoon bulbs) strung across Delhi & Temple ghats!
+ */
+function buildFestoonLights(spline: TrackSpline, sList: number[], halfW: number, matBulb: THREE.MeshBasicMaterial, matCable: THREE.MeshStandardMaterial): THREE.Group {
+  const g = new THREE.Group();
+  const bulbGeo = new THREE.SphereGeometry(0.14, 7, 6);
+  const bulbsPerStrand = 11;
+  const bulbInst = new THREE.InstancedMesh(bulbGeo, matBulb, sList.length * bulbsPerStrand);
+  const dummy = new THREE.Object3D();
+  let bi = 0;
+
+  for (const s of sList) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < bulbsPerStrand; i++) {
+      const t = i / (bulbsPerStrand - 1);
+      const x = (t - 0.5) * 2 * (halfW + 0.8);
+      const y = 7.4 - Math.sin(t * Math.PI) * 1.15;
+      pts.push(new THREE.Vector3(x, y, 0));
+      spline.place(dummy, s, x, y - 0.14);
+      dummy.updateMatrix();
+      bulbInst.setMatrixAt(bi++, dummy.matrix);
+    }
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.03, 5, false), matCable);
+    spline.place(wire, s, 0, 0);
+    g.add(wire);
+  }
+  bulbInst.count = bi;
+  bulbInst.instanceMatrix.needsUpdate = true;
+  g.add(bulbInst);
+  return g;
+}
+
+/**
+ * GPU-animated floating golden temple petals / twilight fireflies!
+ */
+function createAmbientPetals(count = 160): { points: THREE.Points; uniforms: { uTime: { value: number } } } {
+  const pos = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 38;
+    pos[i * 3 + 1] = Math.random() * 14;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 48;
+    seed[i] = Math.random() * 100;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const uniforms = { uTime: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime;
+      varying float vAlpha;
+      void main() {
+        vec3 p = position;
+        p.y = mod(p.y + sin(uTime * 1.1 + aSeed) * 1.6 - uTime * 0.45 + 14.0, 14.0);
+        p.x += sin(uTime * 0.75 + aSeed * 1.7) * 1.8;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(82.0 / max(2.0, -mv.z), 2.0, 6.5);
+        vAlpha = smoothstep(42.0, 6.0, -mv.z) * (0.48 + 0.42 * sin(uTime * 2.8 + aSeed));
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vAlpha;
+      void main() {
+        vec2 d = gl_PointCoord - 0.5;
+        float r = dot(d, d);
+        if (r > 0.25) discard;
+        float soft = pow(1.0 - r * 4.0, 1.8);
+        gl_FragColor = vec4(1.0, 0.72, 0.24, soft * vAlpha);
+      }
+    `
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.visible = false;
+  return { points, uniforms };
+}
+
 export function buildJourneyWorld(
   textures: PBRTextureSet,
   sunDir: THREE.Vector3
@@ -1243,6 +1508,16 @@ export function buildJourneyWorld(
   spline.place(finishArch.group, TRACK_LENGTH, 0, 0);
   group.add(finishArch.group);
 
+  // Towering distant snow-capped Himalayan peaks across the horizon
+  group.add(buildDistantPeaks(spline));
+
+  // Warm overhead festive string lights in Delhi avenue & Temple ghats
+  group.add(buildFestoonLights(spline, [118, 224, 344, 1188, 1344, 1492], hw, matLampGlow, matDark));
+
+  // GPU-animated golden temple petals / dusk fireflies
+  const ambientFxObj = createAmbientPetals(160);
+  group.add(ambientFxObj.points);
+
   // --- OBSTACLES & BOOST RAMPS (generous spacing, fair clear lanes, heroic vehicle jumps!) ---
   const obstacles: JourneyObstacle[] = [
     // Pass-through barn walls
@@ -1258,11 +1533,28 @@ export function buildJourneyWorld(
     ramps.push({ s, x, width, length, height, launchVy, boostSpeed, halfW: width * 0.56, triggered: false, label });
   };
 
-  const addAuto = (s: number, x: number) => {
+  const addAuto = (s: number, x: number, moveSpeed = 0, minS = 0, maxS = TRACK_LENGTH) => {
     const auto = createAutoRickshaw(autoMats);
     spline.place(auto, s, x, 0);
     group.add(auto);
-    obstacles.push({ s, x, halfW: 0.92, halfL: 1.55, clearH: 2.02, type: 'auto', mesh: auto });
+    obstacles.push({
+      s, x, halfW: 0.92, halfL: 1.55, clearH: 2.02, type: 'auto', mesh: auto,
+      baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTimer: 0
+    });
+  };
+
+  const addTruck = (
+    s: number, x: number, moveSpeed = 0,
+    cabColor = '#e65a18', bodyColor = '#1e5b8c', accentColor = '#f5c226',
+    minS = 0, maxS = TRACK_LENGTH
+  ) => {
+    const truck = createIndianTruck(autoMats, cabColor, bodyColor, accentColor);
+    spline.place(truck, s, x, 0);
+    group.add(truck);
+    obstacles.push({
+      s, x, halfW: 1.32, halfL: 3.65, clearH: 3.2, type: 'truck', mesh: truck,
+      baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTimer: 0
+    });
   };
 
   const addBarricade = (s: number, x: number, width = 3.2) => {
@@ -1272,19 +1564,20 @@ export function buildJourneyWorld(
     obstacles.push({ s, x, halfW: width * 0.48, halfL: 0.35, clearH: 1.15, type: 'barricade', mesh: bar });
   };
 
-  // Zone 1: Delhi Roads (Autos + Jump Barricades + Ramp-over-Auto!)
-  addAuto(72, 2.2);
+  // Zone 1: Delhi Roads (Moving Autos + Hero Truck Jump + Jump Barricades!)
+  addAuto(72, 2.2, 4.8, 45, 500);
   addBarricade(120, -2.1);
   addRamp(168, 0, 15.8, 43, 'AUTO JUMP!');
-  addAuto(182, 0); // Hero ramp jump right over auto!
-  addAuto(238, -2.8);
-  addAuto(286, 2.6);
+  addAuto(182, 0, 0); // Hero ramp jump right over auto!
+  addAuto(238, -2.8, 5.4, 195, 505);
+  addAuto(286, 2.6, 5.0, 210, 505);
   addBarricade(334, 0, 3.6);
-  addRamp(384, -2.0, 15.2, 42);
-  addAuto(428, 2.1);
-  addAuto(474, -2.4);
+  addRamp(382, -1.8, 17.6, 46, 'TRUCK OVER!', 3.8, 9.2, 2.15);
+  addTruck(398, -1.8, 0, '#e65a18', '#1e5b8c', '#f5c226'); // Iconic Tata highway truck jump!
+  addAuto(442, 2.4, 4.6, 390, 512);
+  addAuto(478, -2.4, 4.2, 420, 512);
 
-  // Zone 2: Green Farms (Hay bales, pumpkins, auto, and heroic Tractor Jump!)
+  // Zone 2: Green Farms (Hay bales, pumpkins, moving autos, truck & heroic Tractor Jump!)
   const addHay = (s: number, x: number) => {
     const m = factory.createHayBale(1.0);
     spline.place(m, s, x, 0);
@@ -1299,7 +1592,7 @@ export function buildJourneyWorld(
   };
   addHay(575, -2.4);
   addPumpkin(625, 2.4);
-  addAuto(678, -2.0);
+  addAuto(678, -2.0, 5.2, 620, 1020);
   addRamp(734, 0, 17.5, 45, 'TRACTOR JUMP!', 3.8, 9.2, 2.15);
   const tractor = factory.createTractor();
   spline.place(tractor, 750, 0, 0);
@@ -1307,18 +1600,19 @@ export function buildJourneyWorld(
   obstacles.push({ s: 750, x: 0, halfW: 1.25, halfL: 2.2, clearH: 2.85, type: 'tractor', mesh: tractor });
   addHay(826, 2.6);
   addBarricade(884, -1.8);
-  addAuto(948, 2.3);
-  addRamp(998, 0, 15.0, 42);
+  addAuto(948, 2.3, 4.6, 895, 1045);
+  addRamp(998, 0, 17.6, 46, 'TRUCK OVER!', 3.8, 9.2, 2.15);
+  addTruck(1014, 0, 0, '#108a6c', '#d97218', '#f5c84b');
 
-  // Zone 3: Sacred Temples (Autos, barricades, sunset ramps!)
-  addAuto(1112, -2.3);
+  // Zone 3: Sacred Temples (Moving autos, barricades, sunset ramps!)
+  addAuto(1112, -2.3, 4.4, 1075, 1540);
   addBarricade(1168, 2.1);
   addRamp(1218, 0, 15.8, 43, 'SUNSET AIR!');
-  addAuto(1232, 0);
-  addAuto(1296, 2.6);
+  addAuto(1232, 0, 0);
+  addAuto(1296, 2.6, 4.8, 1255, 1550);
   addBarricade(1348, -2.2);
   addRamp(1402, 1.8, 15.0, 42);
-  addAuto(1462, -2.0);
+  addAuto(1462, -2.0, 4.5, 1420, 1560);
   addBarricade(1514, 0, 3.6);
 
   // Zone 4: Himalayan Mountains (Rocks, creek splash jump!)
@@ -1378,16 +1672,16 @@ export function buildJourneyWorld(
   addBottleLine(218, 5, 6.0, 2.5, 0.92);
   addBottleLine(272, 4, 6.2, -2.4, 0.92);
   addBottleArc(334, 0, 14, 2.0, 3);
-  addBottleLine(408, 5, 6.5, -2.0, 0.92);
+  addBottleArc(398, -1.8, 24, 4.4, 5);
   addBottleLine(464, 4, 6.2, 2.4, 0.92);
 
-  // Farm lines & Tractor arc
+  // Farm lines & Tractor/Truck arcs
   addBottleLine(556, 5, 6.5, 2.2, 0.92);
   addBottleLine(612, 4, 6.5, -2.2, 0.92);
   addBottleArc(750, 0, 24, 4.4, 5);
   addBottleLine(810, 5, 6.5, -2.4, 0.92);
   addBottleLine(928, 5, 6.5, -2.2, 0.92);
-  addBottleLine(994, 4, 7.0, 0, 2.2);
+  addBottleArc(1014, 0, 24, 4.4, 5);
 
   // Temple lines & Sunset arcs
   addBottleLine(1096, 5, 6.5, 2.2, 0.92);
@@ -1415,11 +1709,12 @@ export function buildJourneyWorld(
     group,
     factory,
     water,
+    ambientFx: ambientFxObj.points,
     ramps,
     obstacles,
     bottles,
     checkpoints,
-    update(time: number, dt: number) {
+    update(time: number, dt: number, playerPos?: THREE.Vector3, playerFwd?: THREE.Vector3, playerS = 0) {
       factory.updateAnimations(time, dt);
       water.update(time);
       for (let i = 0; i < bottles.length; i++) {
@@ -1428,13 +1723,81 @@ export function buildJourneyWorld(
         b.mesh.rotation.y = time * 2.1 + b.phase;
         b.mesh.position.y = b.basePos.y + Math.sin(time * 3.4 + b.phase) * 0.14;
       }
+      // Update living traffic (cruising autos & horn-dodge nudging!)
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        if ((obs.type !== 'auto' && obs.type !== 'truck') || !obs.mesh || obs.smashed) continue;
+        const spd = obs.moveSpeed ?? 0;
+        const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
+        if (spd > 0 && obs.minS !== undefined && obs.maxS !== undefined) {
+          // Only cruise once the bike is within ~170m so autos appear naturally ahead!
+          if (Math.abs(obs.s - playerS) < 170) {
+            obs.s += spd * dt;
+            if (obs.s > obs.maxS) obs.s = obs.minS;
+          }
+        }
+        if (hasDodge && obs.targetX !== undefined) {
+          obs.x = THREE.MathUtils.lerp(obs.x, obs.targetX, 1 - Math.exp(-5.5 * dt));
+        }
+        if (spd > 0 || hasDodge) {
+          const bounce = Math.sin(time * 16 + i) * (spd > 0 ? 0.032 : 0.0);
+          spline.place(obs.mesh, obs.s, obs.x, bounce);
+        }
+      }
+      // Golden floating petals / twilight fireflies in Temple & Mountain zones!
+      if (playerPos && playerFwd) {
+        const showPetals = playerS > 1020 && playerS < 2120;
+        ambientFxObj.points.visible = showPetals;
+        if (showPetals) {
+          ambientFxObj.points.position.copy(playerPos).addScaledVector(playerFwd, 12);
+          ambientFxObj.uniforms.uTime.value = time;
+        }
+      }
+    },
+    honkNear(playerS: number, playerX: number): boolean {
+      let anyDodged = false;
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        if (obs.type !== 'auto' && obs.type !== 'truck') continue;
+        const ahead = obs.s - playerS;
+        if (ahead > 2 && ahead < 42 && Math.abs(obs.x - playerX) < 3.6) {
+          const shiftDir = obs.x >= playerX ? 1 : -1;
+          const nextX = Math.max(-PLAYER_LIMIT_X + 0.8, Math.min(PLAYER_LIMIT_X - 0.8, obs.x + shiftDir * 2.5));
+          obs.targetX = nextX;
+          obs.dodgeTimer = 1.4;
+          anyDodged = true;
+        }
+      }
+      return anyDodged;
     },
     resetCollectibles() {
       for (let i = 0; i < bottles.length; i++) {
         bottles[i].collected = false;
         bottles[i].mesh.visible = true;
       }
-      for (let i = 0; i < obstacles.length; i++) obstacles[i].clearedGiven = false;
+      for (let i = 0; i < obstacles.length; i++) {
+        obstacles[i].clearedGiven = false;
+        obstacles[i].nearMissGiven = false;
+        obstacles[i].smashed = false;
+        if (obstacles[i].mesh) obstacles[i].mesh!.visible = true;
+      }
+    },
+    resetTraffic() {
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        if (obs.baseS !== undefined) obs.s = obs.baseS;
+        if (obs.baseX !== undefined) {
+          obs.x = obs.baseX;
+          obs.targetX = obs.baseX;
+        }
+        obs.dodgeTimer = 0;
+        obs.nearMissGiven = false;
+        obs.smashed = false;
+        if (obs.mesh) {
+          obs.mesh.visible = true;
+          spline.place(obs.mesh, obs.s, obs.x, 0);
+        }
+      }
     },
     resetRampsFrom(sMin: number) {
       for (let i = 0; i < ramps.length; i++) {

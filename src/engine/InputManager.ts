@@ -8,7 +8,10 @@ export class InputManager {
   private startY = 0;
   private pendingDeltaX = 0;
   private jumpQueued = false;
+  private nitroQueued = false;
+  private hornQueued = false;
   private swipeJumpSent = false;
+  private lastTapTime = 0;
   private readonly shell: HTMLElement;
   private readonly onFirstGesture: () => void;
   private readonly onRestartKey: () => void;
@@ -37,6 +40,13 @@ export class InputManager {
   private handleDown = (e: PointerEvent): void => {
     if ((e.target as HTMLElement | null)?.closest('button')) return;
     this.onFirstGesture();
+    const now = performance.now();
+    if (now - this.lastTapTime < 280) {
+      this.nitroQueued = true;
+      this.lastTapTime = 0;
+    } else {
+      this.lastTapTime = now;
+    }
     this.dragActive = true;
     this.lastX = e.clientX;
     this.startY = e.clientY;
@@ -48,7 +58,7 @@ export class InputManager {
     if (!this.dragActive) return;
     this.pendingDeltaX += e.clientX - this.lastX;
     this.lastX = e.clientX;
-    if (!this.swipeJumpSent && this.startY - e.clientY > 42) {
+    if (!this.swipeJumpSent && this.startY - e.clientY > 40) {
       this.jumpQueued = true;
       this.swipeJumpSent = true;
     }
@@ -67,6 +77,12 @@ export class InputManager {
       this.jumpQueued = true;
       this.onStartKey();
     }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
+      this.nitroQueued = true;
+    }
+    if (e.code === 'KeyH') {
+      this.hornQueued = true;
+    }
     if (e.code === 'KeyR') this.onRestartKey();
     if (e.code === 'Enter') this.onStartKey();
   };
@@ -80,8 +96,18 @@ export class InputManager {
     if (this.jumpQueued) { this.jumpQueued = false; return true; }
     return false;
   }
+  public consumeNitro(): boolean {
+    if (this.nitroQueued) { this.nitroQueued = false; return true; }
+    return false;
+  }
+  public consumeHorn(): boolean {
+    if (this.hornQueued) { this.hornQueued = false; return true; }
+    return false;
+  }
 
   public queueJump(): void { this.jumpQueued = true; }
+  public queueNitro(): void { this.nitroQueued = true; }
+  public queueHorn(): void { this.hornQueued = true; }
 
   public consumeDragNormalized(): number {
     const dx = this.pendingDeltaX;

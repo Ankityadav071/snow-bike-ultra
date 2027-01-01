@@ -5,6 +5,10 @@ export class AudioEngine {
   private windFilter: BiquadFilterNode | null = null;
   private carveGain: GainNode | null = null;
   private carveFilter: BiquadFilterNode | null = null;
+  private engineOsc1: OscillatorNode | null = null;
+  private engineOsc2: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
   public muted = false;
 
   public unlock(): void {
@@ -20,7 +24,7 @@ export class AudioEngine {
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    // Continuous alpine wind & snow glide bed
+    // Continuous wind & road glide bed
     const wSrc = this.ctx.createBufferSource();
     wSrc.buffer = this.noiseBuf;
     wSrc.loop = true;
@@ -35,7 +39,7 @@ export class AudioEngine {
     this.windGain.connect(this.ctx.destination);
     wSrc.start();
 
-    // Dynamic snow-edge carving scrape scaled by lateral velocity
+    // Dynamic tire carving scrape scaled by lateral velocity
     const cSrc = this.ctx.createBufferSource();
     cSrc.buffer = this.noiseBuf;
     cSrc.loop = true;
@@ -48,6 +52,26 @@ export class AudioEngine {
     this.carveFilter.connect(this.carveGain);
     this.carveGain.connect(this.ctx.destination);
     cSrc.start();
+
+    // Subtle procedural twin-cylinder sport-bike engine hum
+    this.engineOsc1 = this.ctx.createOscillator();
+    this.engineOsc1.type = 'sawtooth';
+    this.engineOsc1.frequency.value = 72;
+    this.engineOsc2 = this.ctx.createOscillator();
+    this.engineOsc2.type = 'triangle';
+    this.engineOsc2.frequency.value = 144;
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 260;
+    this.engineFilter.Q.value = 1.6;
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0;
+    this.engineOsc1.connect(this.engineFilter);
+    this.engineOsc2.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.ctx.destination);
+    this.engineOsc1.start();
+    this.engineOsc2.start();
   }
 
   public setMuted(m: boolean): void {
@@ -55,6 +79,7 @@ export class AudioEngine {
     if (this.ctx) {
       this.windGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       this.carveGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      this.engineGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
     }
   }
 
@@ -64,23 +89,35 @@ export class AudioEngine {
     active: boolean,
     airborne: boolean,
     inWater: boolean,
-    inBarn: boolean
+    inBarn: boolean,
+    boosting = false
   ): void {
     if (!this.ctx || !this.windGain || !this.windFilter || !this.carveGain || !this.carveFilter) return;
     if (this.muted || !active) {
       this.windGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
       this.carveGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+      this.engineGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
       return;
     }
-    const norm = Math.min(1, speed / 50);
-    const wGain = airborne ? norm * 0.038 : inWater ? norm * 0.09 : norm * 0.055;
-    const baseFreq = inBarn ? 240 : airborne ? 850 : inWater ? 1150 : 330;
-    this.windGain.gain.setTargetAtTime(wGain, this.ctx.currentTime, 0.08);
-    this.windFilter.frequency.setTargetAtTime(baseFreq + norm * 680, this.ctx.currentTime, 0.08);
+    const t = this.ctx.currentTime;
+    const norm = Math.min(1, speed / 52);
+    const wGain = airborne ? norm * 0.042 : inWater ? norm * 0.09 : norm * (boosting ? 0.075 : 0.048);
+    const baseFreq = inBarn ? 240 : airborne ? 850 : inWater ? 1150 : 340;
+    this.windGain.gain.setTargetAtTime(wGain, t, 0.08);
+    this.windFilter.frequency.setTargetAtTime(baseFreq + norm * 720, t, 0.08);
 
     const carveAmt = airborne ? 0 : Math.min(1, lateralAbs / 14);
-    this.carveGain.gain.setTargetAtTime(carveAmt * 0.055, this.ctx.currentTime, 0.05);
-    this.carveFilter.frequency.setTargetAtTime(1400 + carveAmt * 1800, this.ctx.currentTime, 0.05);
+    this.carveGain.gain.setTargetAtTime(carveAmt * 0.048, t, 0.05);
+    this.carveFilter.frequency.setTargetAtTime(1400 + carveAmt * 1800, t, 0.05);
+
+    if (this.engineOsc1 && this.engineOsc2 && this.engineFilter && this.engineGain) {
+      const rpmBase = 68 + norm * 112 + (boosting ? 38 : 0) + (airborne ? 18 : 0);
+      this.engineOsc1.frequency.setTargetAtTime(rpmBase, t, 0.09);
+      this.engineOsc2.frequency.setTargetAtTime(rpmBase * 2.01, t, 0.09);
+      const cut = inBarn ? 240 : 280 + norm * 520 + (boosting ? 360 : 0);
+      this.engineFilter.frequency.setTargetAtTime(cut, t, 0.09);
+      this.engineGain.gain.setTargetAtTime(boosting ? 0.036 : 0.024, t, 0.08);
+    }
   }
 
   private tone(f0: number, f1: number, dur: number, type: OscillatorType = 'triangle', vol = 0.12): void {
@@ -102,6 +139,34 @@ export class AudioEngine {
   public boost(): void {
     this.tone(220, 680, 0.28, 'sawtooth', 0.1);
     setTimeout(() => this.tone(440, 960, 0.24, 'triangle', 0.11), 50);
+  }
+  public nitro(): void {
+    this.tone(160, 520, 0.34, 'sawtooth', 0.11);
+    this.tone(320, 980, 0.38, 'triangle', 0.09);
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(600, t);
+    filter.frequency.exponentialRampToValueAtTime(2400, t + 0.32);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + 0.48);
+  }
+  public nearMiss(): void {
+    this.tone(740, 1240, 0.12, 'sine', 0.1);
+    setTimeout(() => this.tone(980, 1480, 0.14, 'triangle', 0.08), 45);
+  }
+  public smash(): void {
+    this.tone(180, 52, 0.22, 'square', 0.12);
+    this.tone(420, 160, 0.16, 'sawtooth', 0.08);
   }
   public jump(): void { this.tone(190, 420, 0.14, 'sine', 0.09); }
   public land(): void { this.tone(115, 42, 0.16, 'triangle', 0.15); }
@@ -137,14 +202,15 @@ export class AudioEngine {
     this.tone(95, 28, 0.3, 'square', 0.08);
   }
   public bottle(combo = 1): void {
-    const pitch = Math.min(1.6, 1 + (combo - 1) * 0.08);
-    // Crisp glass clink + sparkling chime!
+    const pitch = Math.min(1.72, 1 + (combo - 1) * 0.09);
     this.tone(1180 * pitch, 1760 * pitch, 0.09, 'sine', 0.11);
     setTimeout(() => this.tone(2240 * pitch, 1980 * pitch, 0.12, 'triangle', 0.06), 30);
   }
-  public horn(): void {
-    this.tone(415, 415, 0.18, 'sawtooth', 0.08);
-    this.tone(520, 520, 0.18, 'sawtooth', 0.07);
+  public horn(reply = false): void {
+    const f1 = reply ? 360 : 415;
+    const f2 = reply ? 450 : 520;
+    this.tone(f1, f1, 0.2, 'sawtooth', reply ? 0.06 : 0.09);
+    this.tone(f2, f2, 0.2, 'sawtooth', reply ? 0.05 : 0.08);
   }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {

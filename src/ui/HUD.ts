@@ -1,22 +1,33 @@
 import type { QualityPreset } from '../levels/types';
+import type { BikeLiveryId } from '../entities/Player';
 
 export interface HUDCallbacks {
   onPlay: () => void;
   onRestart: () => void;
   onToggleMute: () => void;
   onToggleQuality: () => void;
+  onSelectLivery: (id: BikeLiveryId) => void;
+  onHorn: () => void;
+  onJump: () => void;
+  onNitro: () => void;
 }
 
 export class HUD {
   private readonly timerEl: HTMLElement;
   private readonly bottleEl: HTMLElement;
   private readonly bottlePill: HTMLElement;
+  private readonly scoreEl: HTMLElement;
+  private readonly comboEl: HTMLElement;
   private readonly biomeEl: HTMLElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
+  private readonly nitroFill: HTMLElement;
+  private readonly speedLines: HTMLElement;
   private readonly cpTicks: HTMLElement[];
   private readonly speedGauge: HTMLElement;
   private readonly speedVal: HTMLElement;
+  private readonly thumbControls: HTMLElement;
+  private readonly btnNitro: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
   private readonly startOverlay: HTMLElement;
   private readonly finishOverlay: HTMLElement;
@@ -25,11 +36,12 @@ export class HUD {
   private readonly newBest: HTMLElement;
   private readonly statBest: HTMLElement;
   private readonly statBottles: HTMLElement;
-  private readonly statCrashes: HTMLElement;
+  private readonly statScore: HTMLElement;
   private readonly btnQuality: HTMLButtonElement;
   private readonly soundOnIcon: SVGElement;
   private readonly soundOffIcon: SVGElement;
   private readonly loadingEl: HTMLElement;
+  private readonly liveryBtns: HTMLButtonElement[];
   private toastTimer = 0;
 
   constructor(
@@ -40,14 +52,18 @@ export class HUD {
     trackLength: number,
     checkpointPositions: number[],
     initialQuality: QualityPreset,
+    initialLivery: BikeLiveryId,
     cb: HUDCallbacks
   ) {
     root.innerHTML = `
+      <div class="speed-lines" id="ui-speed-lines"></div>
+
       <div class="hud-top">
         <div class="hud-row">
           <div class="hud-left">
             <div class="glass-pill"><small>T</small><span id="ui-timer">00.0</span></div>
             <div class="glass-pill bottle-pill" id="ui-bottle-pill"><span class="b-icon">🍾</span><span id="ui-bottles">0</span></div>
+            <div class="glass-pill score-pill"><span id="ui-score">0</span><em id="ui-combo" class="combo-tag">×1</em></div>
           </div>
           <div class="hud-actions">
             <button class="chip-btn ${initialQuality === 'ultra' ? 'ultra' : ''}" id="btn-quality" title="Graphics Quality">${initialQuality.toUpperCase()}</button>
@@ -73,16 +89,28 @@ export class HUD {
             .join('')}
           <div class="progress-dot" id="ui-prog-dot"></div>
         </div>
-        <div class="biome-row">
+        <div class="sub-bar">
           <span class="biome-pill" id="ui-biome">DELHI • MORNING</span>
+          <div class="nitro-track" title="Nitro Meter">
+            <div class="nitro-fill" id="ui-nitro-fill"></div>
+          </div>
         </div>
       </div>
 
       <div class="toast" id="ui-toast">BOOST</div>
 
-      <div class="speed-gauge" id="ui-speed-wrap">
-        <strong id="ui-speed">0</strong>
-        <span>km/h</span>
+      <div class="thumb-controls" id="ui-thumb-controls">
+        <div class="thumb-left">
+          <button class="action-btn horn-btn" id="btn-horn" aria-label="Horn">📣</button>
+          <button class="action-btn jump-btn" id="btn-jump" aria-label="Jump">↑</button>
+        </div>
+        <div class="thumb-right">
+          <button class="action-btn nitro-btn" id="btn-nitro" aria-label="Nitro">⚡</button>
+          <div class="speed-gauge" id="ui-speed-wrap">
+            <strong id="ui-speed">0</strong>
+            <span>km/h</span>
+          </div>
+        </div>
       </div>
 
       <div class="overlay" id="ui-start">
@@ -92,9 +120,14 @@ export class HUD {
           <p class="subtitle">${subtitle}</p>
         </div>
         <div class="cta-stack">
+          <div class="livery-row" aria-label="Bike Color">
+            <button class="livery-dot blue ${initialLivery === 'blue' ? 'active' : ''}" data-livery="blue" title="Racing Blue"></button>
+            <button class="livery-dot saffron ${initialLivery === 'saffron' ? 'active' : ''}" data-livery="saffron" title="Saffron Fire"></button>
+            <button class="livery-dot emerald ${initialLivery === 'emerald' ? 'active' : ''}" data-livery="emerald" title="Himalayan Emerald"></button>
+          </div>
           <div class="swipe-hint">
             <div class="swipe-track"><div class="swipe-knob"></div></div>
-            <span>Drag Steer · Swipe ↑ Jump</span>
+            <span>Drag Steer · Swipe ↑ Jump · Double-Tap ⚡</span>
           </div>
           <button class="btn-primary" id="btn-play">RIDE NOW</button>
           <div class="best-pill" id="ui-start-best" style="display:none">BEST: --</div>
@@ -106,11 +139,11 @@ export class HUD {
           <div class="badge">Journey Complete</div>
           <h2>HIMALAYA!</h2>
           <div class="finish-time" id="ui-fin-time">00.00s</div>
-          <div class="new-best" id="ui-new-best" style="display:none">New Best Time</div>
+          <div class="new-best" id="ui-new-best" style="display:none">New Best Score</div>
           <div class="stats-grid">
-            <div class="stat-box"><strong id="ui-stat-best">--</strong><span>Best</span></div>
+            <div class="stat-box"><strong id="ui-stat-score">0</strong><span>Score</span></div>
             <div class="stat-box"><strong id="ui-stat-bottles">0</strong><span>🍾 Bottles</span></div>
-            <div class="stat-box"><strong id="ui-stat-crashes">0</strong><span>Crashes</span></div>
+            <div class="stat-box"><strong id="ui-stat-best">--</strong><span>Best Time</span></div>
           </div>
           <button class="btn-primary" id="btn-again" style="width:100%">RIDE AGAIN</button>
         </div>
@@ -125,12 +158,18 @@ export class HUD {
     this.timerEl = root.querySelector('#ui-timer')!;
     this.bottleEl = root.querySelector('#ui-bottles')!;
     this.bottlePill = root.querySelector('#ui-bottle-pill')!;
+    this.scoreEl = root.querySelector('#ui-score')!;
+    this.comboEl = root.querySelector('#ui-combo')!;
     this.biomeEl = root.querySelector('#ui-biome')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
+    this.nitroFill = root.querySelector('#ui-nitro-fill')!;
+    this.speedLines = root.querySelector('#ui-speed-lines')!;
     this.cpTicks = checkpointPositions.map((_, i) => root.querySelector(`#ui-cp-${i}`)!);
     this.speedGauge = root.querySelector('#ui-speed-wrap')!;
     this.speedVal = root.querySelector('#ui-speed')!;
+    this.thumbControls = root.querySelector('#ui-thumb-controls')!;
+    this.btnNitro = root.querySelector('#btn-nitro')!;
     this.toastEl = root.querySelector('#ui-toast')!;
     this.startOverlay = root.querySelector('#ui-start')!;
     this.finishOverlay = root.querySelector('#ui-finish')!;
@@ -139,17 +178,31 @@ export class HUD {
     this.newBest = root.querySelector('#ui-new-best')!;
     this.statBest = root.querySelector('#ui-stat-best')!;
     this.statBottles = root.querySelector('#ui-stat-bottles')!;
-    this.statCrashes = root.querySelector('#ui-stat-crashes')!;
+    this.statScore = root.querySelector('#ui-stat-score')!;
     this.btnQuality = root.querySelector('#btn-quality')!;
     this.soundOnIcon = root.querySelector('#ic-on')!;
     this.soundOffIcon = root.querySelector('#ic-off')!;
     this.loadingEl = root.querySelector('#ui-loading')!;
+    this.liveryBtns = Array.from(root.querySelectorAll('.livery-dot'));
 
     root.querySelector('#btn-play')!.addEventListener('click', cb.onPlay);
     root.querySelector('#btn-again')!.addEventListener('click', cb.onRestart);
     root.querySelector('#btn-restart')!.addEventListener('click', cb.onRestart);
     root.querySelector('#btn-mute')!.addEventListener('click', cb.onToggleMute);
     this.btnQuality.addEventListener('click', cb.onToggleQuality);
+
+    root.querySelector('#btn-horn')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onHorn(); });
+    root.querySelector('#btn-jump')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onJump(); });
+    this.btnNitro.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onNitro(); });
+
+    this.liveryBtns.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.livery as BikeLiveryId;
+        this.liveryBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        cb.onSelectLivery(id);
+      });
+    });
   }
 
   public hideLoading(): void {
@@ -166,10 +219,13 @@ export class HUD {
     this.btnQuality.classList.toggle('ultra', preset === 'ultra');
   }
 
-  public setBestTime(best: number): void {
-    if (best > 0) {
+  public setBest(bestTime: number, bestScore: number): void {
+    if (bestTime > 0 || bestScore > 0) {
       this.startBest.style.display = 'inline-block';
-      this.startBest.textContent = `BEST: ${best.toFixed(2)}s`;
+      const parts: string[] = [];
+      if (bestScore > 0) parts.push(`BEST: ${bestScore.toLocaleString()} PTS`);
+      if (bestTime > 0) parts.push(`${bestTime.toFixed(1)}s`);
+      this.startBest.textContent = parts.join(' · ');
     }
   }
 
@@ -189,6 +245,13 @@ export class HUD {
     }
   }
 
+  public setScoreCombo(score: number, combo: number): void {
+    this.scoreEl.textContent = Math.floor(score).toLocaleString();
+    const mult = Math.min(5, Math.max(1, combo));
+    this.comboEl.textContent = `×${mult}`;
+    this.comboEl.classList.toggle('hot', mult >= 2);
+  }
+
   public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water' | 'biome', duration = 1.0): void {
     this.toastEl.textContent = msg;
     this.toastEl.className = `toast show ${kind}`;
@@ -205,14 +268,22 @@ export class HUD {
   public setMode(mode: 'title' | 'playing' | 'crashed' | 'finished'): void {
     this.startOverlay.classList.toggle('hidden', mode !== 'title');
     this.finishOverlay.classList.toggle('hidden', mode !== 'finished');
+    this.thumbControls.classList.toggle('visible', mode === 'playing' || mode === 'crashed');
     this.speedGauge.classList.toggle('visible', mode === 'playing' || mode === 'crashed');
+    if (mode !== 'playing') this.speedLines.classList.remove('active');
   }
 
   public resetProgress(): void {
     this.timerEl.textContent = '00.0';
     this.bottleEl.textContent = '0';
+    this.scoreEl.textContent = '0';
+    this.comboEl.textContent = '×1';
+    this.comboEl.classList.remove('hot');
     this.progressFill.style.width = '0%';
     this.progressDot.style.left = '0%';
+    this.nitroFill.style.width = '0%';
+    this.btnNitro.classList.remove('ready');
+    this.speedLines.classList.remove('active');
     this.cpTicks.forEach((el) => el.classList.remove('reached'));
   }
 
@@ -220,22 +291,26 @@ export class HUD {
     this.cpTicks[idx]?.classList.add('reached');
   }
 
-  public updateStats(timer: number, progressPct: number, speedMps: number, boosting: boolean): void {
+  public updateStats(timer: number, progressPct: number, speedMps: number, boosting: boolean, nitroPct = 0): void {
     this.timerEl.textContent = timer.toFixed(1).padStart(4, '0');
     const p = Math.max(0, Math.min(100, progressPct));
     this.progressFill.style.width = `${p}%`;
     this.progressDot.style.left = `${p}%`;
     this.speedVal.textContent = String(Math.round(speedMps * 3.1));
     this.speedGauge.classList.toggle('boosting', boosting);
+    this.speedLines.classList.toggle('active', boosting);
+    const n = Math.max(0, Math.min(100, nitroPct));
+    this.nitroFill.style.width = `${n}%`;
+    this.btnNitro.classList.toggle('ready', n >= 30 || boosting);
   }
 
-  public showFinish(time: number, best: number, isNewBest: boolean, bottles: number, crashes: number): void {
+  public showFinish(time: number, bestTime: number, score: number, bestScore: number, isNewBest: boolean, bottles: number): void {
     this.finishTime.textContent = `${time.toFixed(2)}s`;
-    this.statBest.textContent = `${best.toFixed(2)}s`;
+    this.statScore.textContent = Math.floor(score).toLocaleString();
     this.statBottles.textContent = String(bottles);
-    this.statCrashes.textContent = String(crashes);
+    this.statBest.textContent = `${bestTime.toFixed(1)}s`;
     this.newBest.style.display = isNewBest ? 'inline-block' : 'none';
-    this.setBestTime(best);
+    this.setBest(bestTime, bestScore);
     this.setMode('finished');
   }
 }

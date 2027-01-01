@@ -19,7 +19,7 @@ import { loadAllTextures } from './engine/Textures';
 import { ParticleSystem } from './engine/ParticleSystem';
 import { AudioEngine } from './engine/AudioEngine';
 import { InputManager } from './engine/InputManager';
-import { PlayerRig } from './entities/Player';
+import { PlayerRig, type BikeLiveryId } from './entities/Player';
 import { TrailRibbon } from './entities/TrailRibbon';
 import { HUD } from './ui/HUD';
 
@@ -27,9 +27,12 @@ const BIKE_HALF_WIDTH = 0.48;
 const GRAVITY = 31;
 const JUMP_VY = 12.2;
 const BASE_SPEED = 24;
-const MAX_BOOST_SPEED = 46;
+const MAX_BOOST_SPEED = 47;
+const MAX_NITRO_SPEED = 51;
 const FIXED_DT = 1 / 120;
-const BEST_KEY = 'dilli_to_himalaya_best_v1';
+const BEST_TIME_KEY = 'dilli_to_himalaya_best_v1';
+const BEST_SCORE_KEY = 'dilli_to_himalaya_score_v1';
+const LIVERY_KEY = 'dilli_to_himalaya_livery_v1';
 
 async function bootstrap(): Promise<void> {
   const shell = document.getElementById('app')!;
@@ -42,18 +45,28 @@ async function bootstrap(): Promise<void> {
     ? Math.max(6, Math.min(TRACK_LENGTH - 20, startSParam))
     : 18;
 
+  const savedLivery = (localStorage.getItem(LIVERY_KEY) as BikeLiveryId | null) || 'blue';
+  let currentLivery: BikeLiveryId = savedLivery === 'saffron' || savedLivery === 'emerald' ? savedLivery : 'blue';
+
   let quality: QualityPreset = 'ultra';
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(BIOMES[0].fogColor, BIOMES[0].fogDensity);
 
-  // camera.far >= 720 ensures the 520m physical SkyShader dome never clips black!
-  const camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.2, 760);
+  // camera.far >= 720 ensures the 520m physical SkyShader dome & distant peaks never clip!
+  const camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.2, 820);
   const pipeline = createRenderPipeline(canvas, scene, camera, quality);
   const sky = createPhysicalSky();
   scene.add(sky.mesh);
   scene.environment = sky.bakeEnvironment(pipeline.renderer);
 
   const audio = new AudioEngine();
+  const player = new PlayerRig();
+  player.setLivery(currentLivery);
+  scene.add(player.root);
+  scene.add(player.shadowBlob);
+
+  let input: InputManager;
+
   const hud = new HUD(
     hudRoot,
     '5-Biome Indian Journey',
@@ -62,6 +75,7 @@ async function bootstrap(): Promise<void> {
     TRACK_LENGTH,
     CHECKPOINT_S,
     quality,
+    currentLivery,
     {
       onPlay: () => startGame(),
       onRestart: () => startGame(false),
@@ -74,7 +88,17 @@ async function bootstrap(): Promise<void> {
         quality = quality === 'ultra' ? 'high' : 'ultra';
         pipeline.setQuality(quality);
         hud.setQuality(quality);
-      }
+      },
+      onSelectLivery: (id) => {
+        currentLivery = id;
+        player.setLivery(id);
+        localStorage.setItem(LIVERY_KEY, id);
+        audio.unlock();
+        audio.jump();
+      },
+      onHorn: () => { audio.unlock(); input?.queueHorn(); },
+      onJump: () => { audio.unlock(); input?.queueJump(); },
+      onNitro: () => { audio.unlock(); input?.queueNitro(); }
     }
   );
 
@@ -82,16 +106,12 @@ async function bootstrap(): Promise<void> {
   const world = buildJourneyWorld(textures, sky.sunDirection);
   scene.add(world.group);
 
-  const particles = new ParticleSystem(textures.particlePuff, 300, 420);
+  const particles = new ParticleSystem(textures.particlePuff, 340, 440);
   scene.add(particles.points);
   scene.add(particles.snowfall);
 
   const trail = new TrailRibbon();
   scene.add(trail.mesh);
-
-  const player = new PlayerRig();
-  scene.add(player.root);
-  scene.add(player.shadowBlob);
 
   const state = {
     mode: 'title' as 'title' | 'playing' | 'crashed' | 'finished',
@@ -103,11 +123,15 @@ async function bootstrap(): Promise<void> {
     vy: 0,
     speed: 0,
     boostTimer: 0,
+    nitroActive: 0,
+    nitroCharge: 25,
     timer: 0,
+    score: 0,
     bottles: 0,
     bottleCombo: 0,
     bottleComboTimer: 0,
-    bestTime: parseFloat(localStorage.getItem(BEST_KEY) || '0') || 0,
+    bestTime: parseFloat(localStorage.getItem(BEST_TIME_KEY) || '0') || 0,
+    bestScore: parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0,
     boostCount: 0,
     crashCount: 0,
     checkpointS: initialS,
@@ -121,17 +145,28 @@ async function bootstrap(): Promise<void> {
     trailTick: 0,
     steerTilt: 0,
     smoothRoll: 0,
-    coyoteTimer: 0
+    coyoteTimer: 0,
+    hornCooldown: 0
   };
 
-  hud.setBestTime(state.bestTime);
+  hud.setBest(state.bestTime, state.bestScore);
 
-  const input = new InputManager(
+  input = new InputManager(
     shell,
     () => audio.unlock(),
     () => startGame(false),
     () => { if (state.mode === 'title' || state.mode === 'finished') startGame(false); }
   );
+
+  function addNitro(amount: number): void {
+    state.nitroCharge = Math.min(100, state.nitroCharge + amount);
+  }
+
+  function addScore(points: number): void {
+    const mult = Math.min(5, Math.max(1, state.bottleCombo));
+    state.score += points * mult;
+    hud.setScoreCombo(state.score, state.bottleCombo);
+  }
 
   function applyAtmosphere(s: number): void {
     const p = Math.max(0, Math.min(1, s / TRACK_LENGTH));
@@ -141,7 +176,6 @@ async function bootstrap(): Promise<void> {
     fog.color.copy(lit.fogColor);
     fog.density = lit.fogDensity;
 
-    // Sync mountain creek shader fog with scene fog
     world.water.material.uniforms.uFogColor.value.copy(lit.fogColor);
     world.water.material.uniforms.uFogDensity.value = lit.fogDensity;
     world.water.material.uniforms.uSunDir.value.copy(sky.sunDirection);
@@ -158,7 +192,7 @@ async function bootstrap(): Promise<void> {
     trail.mesh.visible = s > 2090;
     hud.setBiome(lit.biome.label, lit.biome.timeLabel);
     if (state.mode === 'title') {
-      hud.updateStats(0, (s / TRACK_LENGTH) * 100, 0, false);
+      hud.updateStats(0, (s / TRACK_LENGTH) * 100, 0, false, state.nitroCharge);
     }
   }
 
@@ -170,15 +204,17 @@ async function bootstrap(): Promise<void> {
     state.s = startS;
     state.x = 0; state.targetX = 0; state.y = 0; state.vx = 0; state.vy = 0;
     state.speed = play ? BASE_SPEED * 0.85 : 0;
-    state.boostTimer = 0; state.timer = 0;
+    state.boostTimer = 0; state.nitroActive = 0; state.nitroCharge = 35;
+    state.timer = 0; state.score = 0;
     state.bottles = 0; state.bottleCombo = 0; state.bottleComboTimer = 0;
     state.boostCount = 0; state.crashCount = 0;
     state.checkpointS = startS;
     state.lastBiomeIdx = getBiomeIndexAt(startS);
     state.invulnTimer = 0; state.crashTimer = 0;
     state.shakeTimer = 0; state.crashFlash = 0; state.squash = 0;
-    state.inWater = false; state.steerTilt = 0; state.coyoteTimer = 0;
+    state.inWater = false; state.steerTilt = 0; state.coyoteTimer = 0; state.hornCooldown = 0;
     world.resetCollectibles();
+    world.resetTraffic();
     world.resetRampsFrom(0);
     world.checkpoints.forEach((cp, idx) => {
       cp.reached = cp.s <= startS;
@@ -206,10 +242,11 @@ async function bootstrap(): Promise<void> {
   function triggerCrash(): void {
     state.mode = 'crashed';
     state.crashTimer = 0.72;
-    state.shakeTimer = 0.32;
+    state.shakeTimer = 0.34;
     state.crashFlash = 0.95;
     state.crashCount += 1;
     state.boostTimer = 0;
+    state.nitroActive = 0;
     state.bottleCombo = 0;
     state.vy = 5.6;
     state.speed = 6;
@@ -220,6 +257,7 @@ async function bootstrap(): Promise<void> {
     particles.burst(hitPos, 24, '#f5c84b', 9, 5, 0.55);
     particles.burst(hitPos, 16, '#eef5fc', 8, 4, 0.6);
     hud.showToast(state.checkpointS > 20 ? 'CHECKPOINT' : 'CRASH! RETRY', 'crash', 0.9);
+    hud.setScoreCombo(state.score, 1);
     trail.push(f, state.x, state.y, true);
   }
 
@@ -227,8 +265,8 @@ async function bootstrap(): Promise<void> {
     state.mode = 'playing';
     state.s = state.checkpointS;
     state.x = 0; state.targetX = 0; state.y = 0.2; state.vx = 0; state.vy = 0;
-    state.speed = BASE_SPEED * 0.9; state.invulnTimer = 1.2;
-    state.boostTimer = 0; state.inWater = false; state.crashFlash = 0;
+    state.speed = BASE_SPEED * 0.9; state.invulnTimer = 1.25;
+    state.boostTimer = 0; state.nitroActive = 0; state.inWater = false; state.crashFlash = 0;
     player.visual.rotation.set(0, 0, 0);
     world.resetRampsFrom(state.checkpointS - 5);
     trail.push(world.spline.getFrame(state.s), 0, 0, true);
@@ -242,10 +280,14 @@ async function bootstrap(): Promise<void> {
     let isNewBest = false;
     if (state.bestTime === 0 || t < state.bestTime) {
       state.bestTime = t;
-      localStorage.setItem(BEST_KEY, t.toFixed(3));
+      localStorage.setItem(BEST_TIME_KEY, t.toFixed(3));
+    }
+    if (state.score > state.bestScore) {
+      state.bestScore = Math.floor(state.score);
+      localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
       isNewBest = true;
     }
-    hud.showFinish(t, state.bestTime, isNewBest, state.bottles, state.crashCount);
+    hud.showFinish(t, state.bestTime, state.score, state.bestScore, isNewBest, state.bottles);
     const f = world.spline.getFrame(state.s);
     const origin = f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, state.y + 1.8);
     ['#f5c84b', '#e03131', '#1eb96d', '#1969c7', '#ffffff'].forEach((col) => {
@@ -256,13 +298,14 @@ async function bootstrap(): Promise<void> {
   function stepPhysics(dt: number): void {
     if (state.mode === 'playing') {
       state.timer += dt;
+      if (state.hornCooldown > 0) state.hornCooldown = Math.max(0, state.hornCooldown - dt);
 
       const kDir = input.keyDirection();
       if (kDir !== 0) {
         state.targetX = Math.max(-PLAYER_LIMIT_X, Math.min(PLAYER_LIMIT_X, state.targetX + kDir * 16.5 * dt));
       }
 
-      // Critically-damped spring steering (silky smooth on phones & desktop)
+      // Critically-damped spring steering
       const force = (state.targetX - state.x) * 130 - state.vx * 21.5;
       state.vx += force * dt;
       state.x += state.vx * dt;
@@ -272,7 +315,7 @@ async function bootstrap(): Promise<void> {
       const targetTilt = Math.max(-1, Math.min(1, state.vx * 0.085 + kDir * 0.15));
       state.steerTilt = THREE.MathUtils.lerp(state.steerTilt, targetTilt, 1 - Math.exp(-14 * dt));
 
-      // Coyote-time responsive Jump (Swipe Up / Space / W / ArrowUp)
+      // Coyote-time Jump
       if (state.y <= 0.04 && state.vy <= 0.1) state.coyoteTimer = 0.09;
       else state.coyoteTimer = Math.max(0, state.coyoteTimer - dt);
 
@@ -287,16 +330,45 @@ async function bootstrap(): Promise<void> {
           jf.pos.clone().addScaledVector(jf.right, state.x).addScaledVector(jf.up, 0.2),
           8,
           state.s > 2090 ? '#eef5fc' : '#e6d8be',
-          4.5,
-          2.0,
-          0.35
+          4.5, 2.0, 0.35
         );
       }
 
+      // Delhi Twin-Tone Horn (`📣` / `H` — nudges nearby autos out of your lane!)
+      if (input.consumeHorn() && state.hornCooldown <= 0) {
+        state.hornCooldown = 0.65;
+        audio.horn(false);
+        player.triggerHornPulse();
+        input.vibrate([15, 20, 15]);
+        if (world.honkNear(state.s, state.x)) {
+          setTimeout(() => audio.horn(true), 180);
+          hud.showToast('SIDE BHAI!', 'biome', 0.72);
+          addScore(40);
+        }
+      }
+
+      // Active Nitro Trigger (`⚡` / Double-Tap / Shift / E)
+      if (input.consumeNitro() && state.nitroCharge >= 30 && state.nitroActive <= 0) {
+        state.nitroActive = 1.65 + (state.nitroCharge / 100) * 1.1;
+        state.nitroCharge = Math.max(0, state.nitroCharge - 35);
+        state.boostTimer = Math.max(state.boostTimer, state.nitroActive);
+        state.shakeTimer = 0.18;
+        audio.nitro();
+        input.vibrate([25, 20, 45]);
+        hud.showToast('NITRO OVERDRIVE!', 'boost', 1.0);
+      }
+
+      if (state.nitroActive > 0) {
+        state.nitroActive = Math.max(0, state.nitroActive - dt);
+        state.nitroCharge = Math.max(0, state.nitroCharge - dt * 16);
+      }
       if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
       if (state.bottleComboTimer > 0) {
         state.bottleComboTimer = Math.max(0, state.bottleComboTimer - dt);
-        if (state.bottleComboTimer === 0) state.bottleCombo = 0;
+        if (state.bottleComboTimer === 0) {
+          state.bottleCombo = 0;
+          hud.setScoreCombo(state.score, 1);
+        }
       }
 
       const nowInWater = state.s >= RIVER_RANGE.start && state.s <= RIVER_RANGE.end && state.y < 0.35;
@@ -307,12 +379,17 @@ async function bootstrap(): Promise<void> {
       }
       state.inWater = nowInWater;
 
-      const targetSpeed = state.boostTimer > 0
-        ? MAX_BOOST_SPEED
-        : nowInWater ? BASE_SPEED * 0.88 : BASE_SPEED;
-      const speedRate = targetSpeed > state.speed ? 6.5 : 3.2;
+      const isNitro = state.nitroActive > 0;
+      const targetSpeed = isNitro
+        ? MAX_NITRO_SPEED
+        : state.boostTimer > 0
+          ? MAX_BOOST_SPEED
+          : nowInWater ? BASE_SPEED * 0.88 : BASE_SPEED;
+      const speedRate = targetSpeed > state.speed ? 7.2 : 3.2;
       state.speed = THREE.MathUtils.lerp(state.speed, targetSpeed, 1 - Math.exp(-speedRate * dt));
-      state.s += state.speed * dt;
+      const dsMove = state.speed * dt;
+      state.s += dsMove;
+      state.score += dsMove * (isNitro ? 2.4 : 1.1);
 
       // Vertical jump & suspension squash
       const wasAir = state.y > 0.06;
@@ -330,9 +407,7 @@ async function bootstrap(): Promise<void> {
               lf.pos.clone().addScaledVector(lf.right, state.x).addScaledVector(lf.up, 0.2),
               12,
               state.s > 2090 ? '#e8f1fa' : '#d8ccb8',
-              6.0,
-              2.2,
-              0.42
+              6.0, 2.2, 0.42
             );
           }
           state.vy = 0;
@@ -344,14 +419,15 @@ async function bootstrap(): Promise<void> {
         const b = world.bottles[i];
         if (b.collected) continue;
         if (Math.abs(state.s - b.s) > 1.85) continue;
-        if (Math.abs(state.x - b.x) > 1.38) continue;
+        if (Math.abs(state.x - b.x) > 1.42) continue;
         if (Math.abs(state.y + 0.85 - b.y) > 1.55) continue;
         b.collected = true;
         b.mesh.visible = false;
         state.bottles += 1;
-        state.bottleCombo += 1;
-        state.bottleComboTimer = 1.65;
-        state.boostTimer = Math.min(3.0, state.boostTimer + 0.14);
+        state.bottleCombo = Math.min(5, state.bottleCombo + 1);
+        state.bottleComboTimer = 2.4;
+        addNitro(9);
+        addScore(50);
         audio.bottle(state.bottleCombo);
         input.vibrate(10);
         hud.setBottles(state.bottles, true);
@@ -368,8 +444,10 @@ async function bootstrap(): Promise<void> {
             r.triggered = true;
             state.vy = r.launchVy;
             state.speed = Math.max(state.speed, r.boostSpeed);
-            state.boostTimer = Math.max(state.boostTimer, 1.55);
+            state.boostTimer = Math.max(state.boostTimer, 1.65);
             state.boostCount += 1;
+            addNitro(14);
+            addScore(100);
             audio.boost();
             input.vibrate([20, 20, 35]);
             hud.showToast(r.label || 'NITRO BOOST', 'boost', 0.95);
@@ -379,26 +457,62 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      // Obstacle collisions & heroic jump-over bonuses!
+      // Obstacle collisions, Nitro Smash, Jump-Over & Near-Miss bonuses!
       if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
       else {
         for (const obs of world.obstacles) {
-          if (Math.abs(state.s - obs.s) > obs.halfL + 0.65) continue;
-          if (Math.abs(state.x - obs.x) > obs.halfW + BIKE_HALF_WIDTH) continue;
+          if (obs.smashed) continue;
+          const ds = Math.abs(state.s - obs.s);
+          const dx = Math.abs(state.x - obs.x);
+
+          // Near-miss reward when slicing tightly past an auto or truck!
+          if (
+            !obs.nearMissGiven &&
+            (obs.type === 'auto' || obs.type === 'truck') &&
+            ds < obs.halfL + 0.5 &&
+            dx > obs.halfW + BIKE_HALF_WIDTH &&
+            dx < obs.halfW + BIKE_HALF_WIDTH + 1.35 &&
+            state.y < 1.2
+          ) {
+            obs.nearMissGiven = true;
+            addNitro(18);
+            addScore(150);
+            audio.nearMiss();
+            input.vibrate(18);
+            hud.showToast('CLOSE CALL! +150', 'bonus', 0.78);
+          }
+
+          if (ds > obs.halfL + 0.65) continue;
+          if (dx > obs.halfW + BIKE_HALF_WIDTH) continue;
+
           if (state.y < obs.clearH - 0.16) {
-            triggerCrash();
-            break;
-          } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'tractor' || obs.type === 'barricade')) {
+            // Active Nitro smashes cleanly through barricades, hay & pumpkins!
+            if (isNitro && (obs.type === 'barricade' || obs.type === 'hay' || obs.type === 'pumpkin')) {
+              obs.smashed = true;
+              if (obs.mesh) obs.mesh.visible = false;
+              state.shakeTimer = 0.2;
+              addScore(120);
+              audio.smash();
+              input.vibrate([20, 15, 25]);
+              hud.showToast('SMASH! +120', 'boost', 0.7);
+              const sf = world.spline.getFrame(obs.s);
+              particles.burst(sf.pos.clone().addScaledVector(sf.right, obs.x).addScaledVector(sf.up, 0.9), 20, '#f5c84b', 10, 6, 0.55);
+            } else {
+              triggerCrash();
+              break;
+            }
+          } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'tractor' || obs.type === 'barricade')) {
             obs.clearedGiven = true;
+            addNitro(16);
             audio.bonus();
-            if (obs.type === 'tractor') hud.showToast('CLEARED TRACTOR!', 'bonus', 1.15);
-            else if (obs.type === 'auto') hud.showToast('AUTO CLEARED!', 'bonus', 0.95);
-            else hud.showToast('CLEAN JUMP!', 'bonus', 0.7);
+            if (obs.type === 'truck') { addScore(300); hud.showToast('TRUCK CLEARED! +300', 'bonus', 1.15); }
+            else if (obs.type === 'tractor') { addScore(250); hud.showToast('TRACTOR CLEARED! +250', 'bonus', 1.15); }
+            else if (obs.type === 'auto') { addScore(180); hud.showToast('AUTO CLEARED! +180', 'bonus', 0.95); }
+            else { addScore(100); hud.showToast('CLEAN JUMP!', 'bonus', 0.7); }
           }
         }
       }
 
-      // Checkpoints & Biome Welcome Toasts
       world.checkpoints.forEach((cp, idx) => {
         if (!cp.reached && state.s >= cp.s) {
           cp.reached = true;
@@ -483,11 +597,13 @@ async function bootstrap(): Promise<void> {
       accumulator -= FIXED_DT;
     }
 
-    world.update(elapsed, frameDt);
     applyAtmosphere(state.s);
     hud.tickToast(frameDt);
 
     const pf = world.spline.place(player.root, state.s, state.x, state.y);
+    world.update(elapsed, frameDt, pf.pos, pf.fwd, state.s);
+
+    const boosting = state.boostTimer > 0 || state.nitroActive > 0;
     if (state.mode !== 'crashed' && state.mode !== 'finished') {
       player.updatePose(
         frameDt,
@@ -498,21 +614,20 @@ async function bootstrap(): Promise<void> {
         state.invulnTimer,
         state.mode === 'title',
         elapsed,
-        state.boostTimer > 0
+        boosting
       );
     }
 
-    // Rear tire spray (snow in Zone 5, splash in river, subtle dust/sparks elsewhere)
     if (state.mode === 'playing') {
-      if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || state.boostTimer > 0 || state.s > 2090)) {
+      if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || state.s > 2090)) {
         const rearP = pf.pos.clone()
           .addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.3)
           .addScaledVector(pf.fwd, -0.95)
           .addScaledVector(pf.up, 0.18);
         if (state.inWater) {
           particles.spawn(rearP, { x: (Math.random() - 0.5) * 4.2, y: 3.0 + Math.random() * 4.0, z: (Math.random() - 0.5) * 3.0 }, '#8ce0f5', 0.42);
-        } else if (state.boostTimer > 0) {
-          particles.spawn(rearP, { x: (Math.random() - 0.5) * 2.5, y: 1.4 + Math.random() * 1.8, z: (Math.random() - 0.5) * 2.2 }, '#f5c84b', 0.28);
+        } else if (boosting) {
+          particles.spawn(rearP, { x: (Math.random() - 0.5) * 2.8, y: 1.5 + Math.random() * 2.2, z: (Math.random() - 0.5) * 2.2 }, state.nitroActive > 0 ? '#7cf5ff' : '#f5c84b', 0.3);
         } else if (state.s > 2090) {
           particles.spawn(rearP, { x: -state.vx * 0.24, y: 1.1 + Math.random() * 1.5, z: (Math.random() - 0.5) * 1.4 }, '#eef5fc', 0.36);
         }
@@ -526,16 +641,15 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      hud.updateStats(state.timer, (state.s / TRACK_LENGTH) * 100, state.speed, state.boostTimer > 0);
+      hud.updateStats(state.timer, (state.s / TRACK_LENGTH) * 100, state.speed, boosting, state.nitroCharge);
+      hud.setScoreCombo(state.score, state.bottleCombo);
     }
 
-    // Contact shadow
     player.shadowBlob.position.copy(pf.pos).addScaledVector(pf.right, state.x).addScaledVector(pf.up, 0.04);
     player.shadowBlob.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pf.up);
     const shS = Math.max(0.45, 1.0 - state.y * 0.09);
     player.shadowBlob.scale.set(0.62 * shS, 1.42 * shS, 1);
 
-    // Texel-snapped sun shadows
     const snapX = Math.round(pf.pos.x / shadowTexelWorld) * shadowTexelWorld;
     const snapY = Math.round(pf.pos.y / shadowTexelWorld) * shadowTexelWorld;
     const snapZ = Math.round(pf.pos.z / shadowTexelWorld) * shadowTexelWorld;
@@ -543,7 +657,6 @@ async function bootstrap(): Promise<void> {
     pipeline.sunLight.position.set(snapX, snapY, snapZ).addScaledVector(sky.sunDirection, 64);
     pipeline.sunLight.target.updateMatrixWorld();
 
-    // Portrait-safe chase camera behind the bike
     const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - BASE_SPEED) * 0.06;
     const camHeight = state.mode === 'title' ? 2.75 : 3.35 + state.y * 0.34;
     const lookAhead = state.mode === 'title' ? 26 : 21 + state.speed * 0.16;
@@ -580,7 +693,7 @@ async function bootstrap(): Promise<void> {
     camera.rotateZ(state.smoothRoll);
 
     const targetFov = state.mode === 'playing'
-      ? 60 + Math.max(0, (state.speed - BASE_SPEED) * 0.75) + (state.boostTimer > 0 ? 5 : 0)
+      ? 60 + Math.max(0, (state.speed - BASE_SPEED) * 0.72) + (state.nitroActive > 0 ? 7.5 : boosting ? 4.5 : 0)
       : 57;
     if (Math.abs(camera.fov - targetFov) > 0.04) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * frameDt));
@@ -591,9 +704,9 @@ async function bootstrap(): Promise<void> {
     particles.update(frameDt, elapsed, pf.pos, pf.fwd);
 
     const inBarn = Math.abs(state.s - BARN_PASS_S) < 9.5;
-    audio.updateAmbience(state.speed, Math.abs(state.vx), state.mode === 'playing', state.y > 0.3, state.inWater, inBarn);
+    audio.updateAmbience(state.speed, Math.abs(state.vx), state.mode === 'playing', state.y > 0.3, state.inWater, inBarn, boosting);
 
-    const boostAmt = state.boostTimer > 0 ? Math.min(1, state.boostTimer * 1.15) : 0;
+    const boostAmt = boosting ? Math.min(1, Math.max(state.boostTimer, state.nitroActive) * 1.15) : 0;
     const speedNorm = state.mode === 'playing' ? Math.min(1, Math.max(0, (state.speed - 20) / 30)) : 0;
     pipeline.render(boostAmt, speedNorm, state.crashFlash);
   }
@@ -607,10 +720,13 @@ async function bootstrap(): Promise<void> {
       y: Number(state.y.toFixed(2)),
       speed: Number(state.speed.toFixed(2)),
       bottles: state.bottles,
+      score: Math.floor(state.score),
+      combo: state.bottleCombo,
+      nitro: Math.round(state.nitroCharge),
+      livery: currentLivery,
       timer: Number(state.timer.toFixed(2)),
       quality,
-      crashCount: state.crashCount,
-      bestTime: state.bestTime
+      crashCount: state.crashCount
     }),
     start: () => startGame(false),
     restart: () => startGame(false),
