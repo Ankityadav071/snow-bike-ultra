@@ -440,6 +440,67 @@ html, body {
 
 .loading-screen.done { opacity: 0; pointer-events: none; }
 
+.level-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(8, 18, 32, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(12px);
+  margin-bottom: 12px;
+}
+
+.level-tab {
+  border: none;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  color: rgba(230, 240, 250, 0.78);
+  background: transparent;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.level-tab.active {
+  background: var(--gold);
+  color: #1f1200;
+}
+
+.train-warn {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #fff6df;
+  background: rgba(214, 48, 32, 0.92);
+  border: 1px solid rgba(255, 214, 150, 0.85);
+  box-shadow: 0 6px 20px rgba(214, 48, 32, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.train-warn.show {
+  opacity: 1;
+  animation: warnPulse 0.42s ease-in-out infinite alternate;
+}
+
+@keyframes warnPulse {
+  from { transform: translateX(-50%) scale(0.96); }
+  to { transform: translateX(-50%) scale(1.06); }
+}
+
 .spinner {
   width: 34px;
   height: 34px;

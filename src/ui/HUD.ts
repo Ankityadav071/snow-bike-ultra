@@ -1,22 +1,29 @@
 import type { QualityPreset } from '../levels/types';
 
+export type ActiveLevelId = 'indian-subway' | 'snowy-farm';
+
 export interface HUDCallbacks {
   onPlay: () => void;
   onRestart: () => void;
   onToggleMute: () => void;
   onToggleQuality: () => void;
+  onSelectLevel: (id: ActiveLevelId) => void;
 }
 
 export class HUD {
   private readonly timerEl: HTMLElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
-  private readonly cpTicks: HTMLElement[];
+  private readonly cpTicksWrap: HTMLElement;
+  private cpTicks: HTMLElement[] = [];
   private readonly speedGauge: HTMLElement;
   private readonly speedVal: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly trainWarnEl: HTMLElement;
   private readonly startOverlay: HTMLElement;
   private readonly finishOverlay: HTMLElement;
+  private readonly titleEl: HTMLElement;
+  private readonly subtitleEl: HTMLElement;
   private readonly startBest: HTMLElement;
   private readonly finishTime: HTMLElement;
   private readonly newBest: HTMLElement;
@@ -24,6 +31,8 @@ export class HUD {
   private readonly statBoosts: HTMLElement;
   private readonly statCrashes: HTMLElement;
   private readonly btnQuality: HTMLButtonElement;
+  private readonly tabSubway: HTMLButtonElement;
+  private readonly tabSnow: HTMLButtonElement;
   private readonly soundOnIcon: SVGElement;
   private readonly soundOffIcon: SVGElement;
   private readonly loadingEl: HTMLElement;
@@ -31,10 +40,7 @@ export class HUD {
 
   constructor(
     root: HTMLElement,
-    levelName: string,
-    subtitle: string,
-    trackLength: number,
-    checkpointPositions: number[],
+    initialLevel: ActiveLevelId,
     initialQuality: QualityPreset,
     cb: HUDCallbacks
   ) {
@@ -61,13 +67,12 @@ export class HUD {
         </div>
         <div class="progress-wrap">
           <div class="progress-fill" id="ui-prog-fill"></div>
-          ${checkpointPositions
-            .map((cpS, i) => `<div class="cp-tick" id="ui-cp-${i}" style="left:${((cpS / trackLength) * 100).toFixed(2)}%"></div>`)
-            .join('')}
+          <span id="ui-cp-wrap"></span>
           <div class="progress-dot" id="ui-prog-dot"></div>
         </div>
       </div>
 
+      <div class="train-warn" id="ui-train-warn">⚠ TRAIN AHEAD</div>
       <div class="toast" id="ui-toast">BOOST</div>
 
       <div class="speed-gauge" id="ui-speed-wrap">
@@ -77,9 +82,12 @@ export class HUD {
 
       <div class="overlay" id="ui-start">
         <div class="title-block">
-          <div class="badge">Level 1 · ${levelName}</div>
-          <h1 class="title">SNOW BIKE<br/>ULTRA</h1>
-          <p class="subtitle">${subtitle}</p>
+          <div class="level-tabs" role="tablist">
+            <button class="level-tab ${initialLevel === 'indian-subway' ? 'active' : ''}" id="tab-subway">Indian Subway</button>
+            <button class="level-tab ${initialLevel === 'snowy-farm' ? 'active' : ''}" id="tab-snow">Snowy Farm</button>
+          </div>
+          <h1 class="title" id="ui-title">INDIAN<br/>SUBWAY</h1>
+          <p class="subtitle" id="ui-subtitle">4 tracks, oncoming trains &amp; left/right roads</p>
         </div>
         <div class="cta-stack">
           <div class="swipe-hint">
@@ -115,12 +123,15 @@ export class HUD {
     this.timerEl = root.querySelector('#ui-timer')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
-    this.cpTicks = checkpointPositions.map((_, i) => root.querySelector(`#ui-cp-${i}`)!);
+    this.cpTicksWrap = root.querySelector('#ui-cp-wrap')!;
     this.speedGauge = root.querySelector('#ui-speed-wrap')!;
     this.speedVal = root.querySelector('#ui-speed')!;
     this.toastEl = root.querySelector('#ui-toast')!;
+    this.trainWarnEl = root.querySelector('#ui-train-warn')!;
     this.startOverlay = root.querySelector('#ui-start')!;
     this.finishOverlay = root.querySelector('#ui-finish')!;
+    this.titleEl = root.querySelector('#ui-title')!;
+    this.subtitleEl = root.querySelector('#ui-subtitle')!;
     this.startBest = root.querySelector('#ui-start-best')!;
     this.finishTime = root.querySelector('#ui-fin-time')!;
     this.newBest = root.querySelector('#ui-new-best')!;
@@ -128,6 +139,8 @@ export class HUD {
     this.statBoosts = root.querySelector('#ui-stat-boosts')!;
     this.statCrashes = root.querySelector('#ui-stat-crashes')!;
     this.btnQuality = root.querySelector('#btn-quality')!;
+    this.tabSubway = root.querySelector('#tab-subway')!;
+    this.tabSnow = root.querySelector('#tab-snow')!;
     this.soundOnIcon = root.querySelector('#ic-on')!;
     this.soundOffIcon = root.querySelector('#ic-off')!;
     this.loadingEl = root.querySelector('#ui-loading')!;
@@ -137,11 +150,25 @@ export class HUD {
     root.querySelector('#btn-restart')!.addEventListener('click', cb.onRestart);
     root.querySelector('#btn-mute')!.addEventListener('click', cb.onToggleMute);
     this.btnQuality.addEventListener('click', cb.onToggleQuality);
+    this.tabSubway.addEventListener('click', () => cb.onSelectLevel('indian-subway'));
+    this.tabSnow.addEventListener('click', () => cb.onSelectLevel('snowy-farm'));
   }
 
-  public hideLoading(): void {
-    this.loadingEl.classList.add('done');
+  public configureLevel(id: ActiveLevelId, trackLength: number, cpPositions: number[]): void {
+    const isSubway = id === 'indian-subway';
+    this.tabSubway.classList.toggle('active', isSubway);
+    this.tabSnow.classList.toggle('active', !isSubway);
+    this.titleEl.innerHTML = isSubway ? 'INDIAN<br/>SUBWAY' : 'SNOW BIKE<br/>ULTRA';
+    this.subtitleEl.textContent = isSubway
+      ? '4 rail tracks, oncoming trains & left/right roads'
+      : 'Ride the alpine snow pass, hit ramps & clear the tractor';
+    this.cpTicksWrap.innerHTML = cpPositions
+      .map((s, i) => `<div class="cp-tick" id="ui-cp-${i}" style="left:${((s / trackLength) * 100).toFixed(2)}%"></div>`)
+      .join('');
+    this.cpTicks = cpPositions.map((_, i) => this.cpTicksWrap.querySelector(`#ui-cp-${i}`)!);
   }
+
+  public hideLoading(): void { this.loadingEl.classList.add('done'); }
 
   public setMuted(muted: boolean): void {
     this.soundOnIcon.style.display = muted ? 'none' : 'block';
@@ -153,10 +180,16 @@ export class HUD {
     this.btnQuality.classList.toggle('ultra', preset === 'ultra');
   }
 
+  public setTrainWarning(show: boolean): void {
+    this.trainWarnEl.classList.toggle('show', show);
+  }
+
   public setBestTime(best: number): void {
     if (best > 0) {
       this.startBest.style.display = 'inline-block';
       this.startBest.textContent = `BEST: ${best.toFixed(2)}s`;
+    } else {
+      this.startBest.style.display = 'none';
     }
   }
 
@@ -177,6 +210,7 @@ export class HUD {
     this.startOverlay.classList.toggle('hidden', mode !== 'title');
     this.finishOverlay.classList.toggle('hidden', mode !== 'finished');
     this.speedGauge.classList.toggle('visible', mode === 'playing' || mode === 'crashed');
+    if (mode !== 'playing') this.setTrainWarning(false);
   }
 
   public resetProgress(): void {
@@ -184,11 +218,10 @@ export class HUD {
     this.progressFill.style.width = '0%';
     this.progressDot.style.left = '0%';
     this.cpTicks.forEach((el) => el.classList.remove('reached'));
+    this.setTrainWarning(false);
   }
 
-  public markCheckpoint(idx: number): void {
-    this.cpTicks[idx]?.classList.add('reached');
-  }
+  public markCheckpoint(idx: number): void { this.cpTicks[idx]?.classList.add('reached'); }
 
   public updateStats(timer: number, progressPct: number, speedMps: number, boosting: boolean): void {
     this.timerEl.textContent = timer.toFixed(2).padStart(5, '0');

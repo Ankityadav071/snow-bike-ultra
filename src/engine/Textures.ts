@@ -25,6 +25,15 @@ export interface PBRTextureSet {
   finishCheck: THREE.Texture;
   spruceBranch: THREE.Texture;
   particlePuff: THREE.Texture;
+  // Indian Subway / Railway textures
+  asphaltAlbedo: THREE.Texture;
+  asphaltNormal: THREE.Texture;
+  ballastAlbedo: THREE.Texture;
+  ballastNormal: THREE.Texture;
+  concreteAlbedo: THREE.Texture;
+  concreteNormal: THREE.Texture;
+  indianCoachBlue: THREE.Texture;
+  vandeBharatSide: THREE.Texture;
 }
 
 function loadTex(
@@ -59,30 +68,20 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const [
-    snowAlbedo,
-    snowNormal,
-    snowRough,
-    barnAlbedo,
-    barnNormal,
-    timberAlbedo,
-    timberNormal,
-    hayAlbedo,
-    hayNormal,
-    hayEndAlbedo,
-    hayEndNormal,
-    rockAlbedo,
-    rockNormal,
-    pumpkinAlbedo,
-    pumpkinNormal,
-    roofSlateAlbedo,
-    roofSlateNormal,
-    rampAlbedo,
-    rampNormal,
-    siloAlbedo,
-    siloNormal,
-    finishCheck,
-    spruceBranch,
-    particlePuff
+    snowAlbedo, snowNormal, snowRough,
+    barnAlbedo, barnNormal,
+    timberAlbedo, timberNormal,
+    hayAlbedo, hayNormal, hayEndAlbedo, hayEndNormal,
+    rockAlbedo, rockNormal,
+    pumpkinAlbedo, pumpkinNormal,
+    roofSlateAlbedo, roofSlateNormal,
+    rampAlbedo, rampNormal,
+    siloAlbedo, siloNormal,
+    finishCheck, spruceBranch, particlePuff,
+    asphaltAlbedo, asphaltNormal,
+    ballastAlbedo, ballastNormal,
+    concreteAlbedo, concreteNormal,
+    indianCoachBlue, vandeBharatSide
   ] = await Promise.all([
     loadTex(loader, 'snow_albedo.png', true, aniso, 2, 74),
     loadTex(loader, 'snow_normal.png', false, aniso, 2, 74),
@@ -107,36 +106,36 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     loadTex(loader, 'silo_metal_normal.png', false, aniso, 2, 2),
     loadTex(loader, 'finish_check_albedo.png', true, aniso, 1, 1),
     loadTex(loader, 'spruce_branch_rgba.png', true, aniso, 1, 1, true),
-    loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true)
+    loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true),
+    loadTex(loader, 'asphalt_albedo.png', true, aniso, 1, 90, true),
+    loadTex(loader, 'asphalt_normal.png', false, aniso, 1, 90, true),
+    loadTex(loader, 'ballast_albedo.png', true, aniso, 4, 105),
+    loadTex(loader, 'ballast_normal.png', false, aniso, 4, 105),
+    loadTex(loader, 'concrete_albedo.png', true, aniso, 2, 1),
+    loadTex(loader, 'concrete_normal.png', false, aniso, 2, 1),
+    loadTex(loader, 'indian_coach_blue.png', true, aniso, 1, 1, true),
+    loadTex(loader, 'vande_bharat_side.png', true, aniso, 1, 1, true)
   ]);
 
   spruceBranch.wrapT = THREE.ClampToEdgeWrapping;
   particlePuff.wrapT = THREE.ClampToEdgeWrapping;
+  indianCoachBlue.wrapT = THREE.ClampToEdgeWrapping;
+  vandeBharatSide.wrapT = THREE.ClampToEdgeWrapping;
 
   return {
-    snowAlbedo,
-    snowNormal,
-    snowRough,
-    barnAlbedo,
-    barnNormal,
-    timberAlbedo,
-    timberNormal,
-    hayAlbedo,
-    hayNormal,
-    hayEndAlbedo,
-    hayEndNormal,
-    rockAlbedo,
-    rockNormal,
-    pumpkinAlbedo,
-    pumpkinNormal,
-    roofSlateAlbedo,
-    roofSlateNormal,
-    rampAlbedo,
-    rampNormal,
-    siloAlbedo,
-    siloNormal,
-    finishCheck,
-    spruceBranch,
-    particlePuff
+    snowAlbedo, snowNormal, snowRough,
+    barnAlbedo, barnNormal,
+    timberAlbedo, timberNormal,
+    hayAlbedo, hayNormal, hayEndAlbedo, hayEndNormal,
+    rockAlbedo, rockNormal,
+    pumpkinAlbedo, pumpkinNormal,
+    roofSlateAlbedo, roofSlateNormal,
+    rampAlbedo, rampNormal,
+    siloAlbedo, siloNormal,
+    finishCheck, spruceBranch, particlePuff,
+    asphaltAlbedo, asphaltNormal,
+    ballastAlbedo, ballastNormal,
+    concreteAlbedo, concreteNormal,
+    indianCoachBlue, vandeBharatSide
   };
 }
