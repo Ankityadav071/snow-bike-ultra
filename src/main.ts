@@ -42,7 +42,7 @@ const SUBWAY_CONTROL_PTS = [
 ];
 
 function bestKeyFor(id: ActiveLevelId): string {
-  return id === 'indian-subway' ? 'indian_subway_ultra_best_v2' : 'snow_bike_ultra_lvl1_best_v2';
+  return id === 'indian-subway' ? 'indian_subway_ultra_best_v3' : 'snow_bike_ultra_lvl1_best_v2';
 }
 
 async function bootstrap(): Promise<void> {
@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
   let quality: QualityPreset = 'ultra';
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2('#c6d6e6', 0.0014);
+  scene.fog = new THREE.FogExp2('#9db8d4', 0.0014);
 
   const camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.2, 680);
   const pipeline = createRenderPipeline(canvas, scene, camera, quality);
@@ -77,7 +77,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const textures = await loadAllTextures(pipeline.renderer);
-  const particles = new ParticleSystem(textures.particlePuff, 260, 380);
+  const particles = new ParticleSystem(textures.particlePuff, 280, 380);
   scene.add(particles.points);
   scene.add(particles.snowfall);
 
@@ -95,8 +95,8 @@ async function bootstrap(): Promise<void> {
   let trackLength = SUBWAY_LENGTH;
   let totalLen = SUBWAY_TOTAL;
   let limitX = SUBWAY_LIMIT_X;
-  let baseSpeed = 30;
-  let maxBoostSpeed = 50;
+  let baseSpeed = 31;
+  let maxBoostSpeed = 52;
 
   let snowTrackWorld: TrackWorld | null = null;
   let snowFactory: AssetsFactory | null = null;
@@ -108,7 +108,8 @@ async function bootstrap(): Promise<void> {
   const state = {
     mode: 'title' as 'title' | 'playing' | 'crashed' | 'finished',
     s: 8, x: 2.0, targetX: 2.0, y: 0, vx: 0, vy: 0, speed: 0,
-    boostTimer: 0, timer: 0, bestTime: 0, coins: 0,
+    boostTimer: 0, magnetTimer: 0, timer: 0, bestTime: 0,
+    coins: 0, score: 0, combo: 1, comboTimer: 0,
     boostCount: 0, crashCount: 0, checkpointS: 8,
     invulnTimer: 0, crashTimer: 0, shakeTimer: 0, crashFlash: 0,
     squash: 0, inWater: false, tractorBonusGiven: false, trailTick: 0,
@@ -128,11 +129,10 @@ async function bootstrap(): Promise<void> {
     subwayWorld = null;
 
     if (id === 'indian-subway') {
-      // Crisp bright sunlit Indian afternoon visibility — ZERO muddy glare!
       scene.environment = sky.setTheme('indian-subway', pipeline.renderer);
-      scene.fog = new THREE.FogExp2('#c6d6e6', 0.0014);
-      pipeline.sunLight.color.set('#fff3db');
-      pipeline.sunLight.intensity = 2.35;
+      scene.fog = new THREE.FogExp2('#a6c0db', 0.0014);
+      pipeline.sunLight.color.set('#fff0cf');
+      pipeline.sunLight.intensity = 2.45;
       pipeline.bloomPass.strength = 0.16;
       particles.snowfall.visible = false;
       (trail.mesh.material as THREE.MeshBasicMaterial).opacity = 0.12;
@@ -141,8 +141,8 @@ async function bootstrap(): Promise<void> {
       trackLength = SUBWAY_LENGTH;
       totalLen = SUBWAY_LENGTH + SUBWAY_RUNOUT;
       limitX = SUBWAY_LIMIT_X;
-      baseSpeed = 30;
-      maxBoostSpeed = 50;
+      baseSpeed = 31;
+      maxBoostSpeed = 52;
 
       subwayWorld = buildIndianSubwayWorld(spline, textures);
       worldGroup.add(subwayWorld.group);
@@ -290,7 +290,8 @@ async function bootstrap(): Promise<void> {
     const startX = activeLevel === 'indian-subway' ? 2.0 : 0;
     state.mode = play ? 'playing' : 'title';
     state.s = 8; state.x = startX; state.targetX = startX; state.y = 0; state.vx = 0; state.vy = 0;
-    state.speed = play ? 18 : 0; state.boostTimer = 0; state.timer = 0; state.coins = 0;
+    state.speed = play ? 19 : 0; state.boostTimer = 0; state.magnetTimer = 0; state.timer = 0;
+    state.coins = 0; state.score = 0; state.combo = 1; state.comboTimer = 0;
     state.boostCount = 0; state.crashCount = 0; state.checkpointS = 8;
     state.invulnTimer = 0; state.crashTimer = 0; state.shakeTimer = 0; state.crashFlash = 0;
     state.squash = 0; state.inWater = false; state.tractorBonusGiven = false;
@@ -302,16 +303,14 @@ async function bootstrap(): Promise<void> {
       cp.bannerMat?.color.set('#e6b21e'); cp.bannerMat?.emissive.set('#e6b21e');
       cp.flagMat?.color.set('#e6b21e'); cp.flagMat?.emissive.set('#e6b21e');
     });
-    trail.reset();
-    hud.resetProgress();
-    hud.setMode(state.mode);
+    trail.reset(); hud.resetProgress(); hud.setMode(state.mode);
   }
 
   function startGame(): void { audio.unlock(); resetRun(true); audio.jump(); input.vibrate(20); }
 
   function triggerCrash(msg = 'CRASH! RETRY'): void {
     state.mode = 'crashed'; state.crashTimer = 0.68; state.shakeTimer = 0.28; state.crashFlash = 0.85;
-    state.crashCount += 1; state.boostTimer = 0; state.vy = 5.4; state.speed = 6;
+    state.crashCount += 1; state.boostTimer = 0; state.combo = 1; state.comboTimer = 0; state.vy = 5.4; state.speed = 6;
     audio.crash(); input.vibrate([45, 30, 65]);
     const f = spline.getFrame(state.s);
     const hitPos = f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, state.y + 0.65);
@@ -333,7 +332,7 @@ async function bootstrap(): Promise<void> {
       subwayWorld.trains.forEach((tr) => {
         if (tr.s < state.checkpointS + 100 && tr.s + tr.length > state.checkpointS - 10) {
           tr.s = state.checkpointS + 175 + Math.random() * 80;
-          tr.hornPlayed = false; tr.passPlayed = false;
+          tr.hornPlayed = false; tr.passPlayed = false; tr.nearMissGiven = false;
         }
       });
     } else snowRamps.forEach((r) => { if (r.s >= state.checkpointS - 5) r.triggered = false; });
@@ -357,20 +356,21 @@ async function bootstrap(): Promise<void> {
       state.timer += dt;
       state.ducking = input.tickDuck(dt);
 
-      // Subway Surfers Jump (Swipe Up / Space / W / ArrowUp)!
+      if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) state.combo = 1;
+      }
+      if (state.magnetTimer > 0) state.magnetTimer = Math.max(0, state.magnetTimer - dt);
+
       if (input.consumeJump() && state.y <= 0.05) {
-        state.vy = JUMP_VY;
-        state.y = 0.06;
-        audio.jump();
-        input.vibrate(15);
+        state.vy = JUMP_VY; state.y = 0.06; audio.jump(); input.vibrate(15);
       }
 
       const kDir = input.keyDirection();
-      if (kDir !== 0) state.targetX = Math.max(-limitX, Math.min(limitX, state.targetX + kDir * 19.0 * dt));
+      if (kDir !== 0) state.targetX = Math.max(-limitX, Math.min(limitX, state.targetX + kDir * 19.5 * dt));
 
-      const force = (state.targetX - state.x) * 140 - state.vx * 22;
-      state.vx += force * dt;
-      state.x += state.vx * dt;
+      const force = (state.targetX - state.x) * 145 - state.vx * 22;
+      state.vx += force * dt; state.x += state.vx * dt;
       if (state.x < -limitX) { state.x = -limitX; state.targetX = state.x; state.vx = 0; }
       if (state.x > limitX) { state.x = limitX; state.targetX = state.x; state.vx = 0; }
 
@@ -384,35 +384,49 @@ async function bootstrap(): Promise<void> {
       if (nowInWater && !state.inWater) { audio.splash(); input.vibrate(28); hud.showToast('SPLASH', 'water', 0.72); }
       state.inWater = nowInWater;
 
-      const targetSpeed = state.boostTimer > 0 ? maxBoostSpeed : nowInWater ? baseSpeed * 0.9 : baseSpeed;
+      // Progressive speed escalation makes runs feel thrilling and intense!
+      const progRamp = Math.min(11, (state.s / trackLength) * 11);
+      const cruise = baseSpeed + (activeLevel === 'indian-subway' ? progRamp : 0);
+      const targetSpeed = state.boostTimer > 0 ? maxBoostSpeed : nowInWater ? cruise * 0.9 : cruise;
       state.speed = THREE.MathUtils.lerp(state.speed, targetSpeed, 1 - Math.exp(-(targetSpeed > state.speed ? 6.5 : 3.2) * dt));
       state.s += state.speed * dt;
+      state.score += state.speed * dt * state.combo * 0.5;
 
       const wasAir = state.y > 0.06;
       if (state.y > 0 || state.vy > 0) {
-        state.vy -= GRAVITY * dt;
-        state.y += state.vy * dt;
+        state.vy -= GRAVITY * dt; state.y += state.vy * dt;
         if (state.y <= 0) {
           state.y = 0;
-          if (wasAir && state.vy < -5) {
-            state.squash = Math.min(0.28, Math.abs(state.vy) * 0.014);
-            audio.land(); input.vibrate(18);
-          }
+          if (wasAir && state.vy < -5) { state.squash = Math.min(0.28, Math.abs(state.vy) * 0.014); audio.land(); input.vibrate(18); }
           state.vy = 0;
         }
       }
 
       if (subwayWorld) {
-        // Collectible spinning gold coins!
-        for (const c of subwayWorld.coins) {
-          if (c.collected) continue;
-          if (Math.abs(state.s - c.s) < 1.65 && Math.abs(state.x - c.x) < 1.45 && Math.abs(state.y + 0.9 - c.y) < 1.65) {
-            c.collected = true; c.mesh.visible = false; state.coins += 1;
-            hud.setCoins(state.coins); audio.coin();
+        // Coin magnet power-up pickup!
+        for (const m of subwayWorld.magnets) {
+          if (m.collected) continue;
+          if (Math.abs(state.s - m.s) < 2.2 && Math.abs(state.x - m.x) < 1.8) {
+            m.collected = true; m.mesh.visible = false; state.magnetTimer = 8.5;
+            audio.magnet(); input.vibrate([20, 15, 25]); hud.showToast('COIN MAGNET!', 'water', 1.15);
           }
         }
 
-        // Boost ramps
+        // Gold coins + magnet homing pull!
+        for (const c of subwayWorld.coins) {
+          if (c.collected) continue;
+          if (state.magnetTimer > 0 && Math.abs(c.s - state.s) < 22 && Math.abs(c.x - state.x) < 14) {
+            c.s = THREE.MathUtils.lerp(c.s, state.s, 1 - Math.exp(-18 * dt));
+            c.x = THREE.MathUtils.lerp(c.x, state.x, 1 - Math.exp(-18 * dt));
+            c.y = THREE.MathUtils.lerp(c.y, state.y + 0.9, 1 - Math.exp(-18 * dt));
+            spline.place(c.mesh, c.s, c.x, c.y);
+          }
+          if (Math.abs(state.s - c.s) < 1.7 && Math.abs(state.x - c.x) < 1.5 && Math.abs(state.y + 0.9 - c.y) < 1.75) {
+            c.collected = true; c.mesh.visible = false; state.coins += 1; state.score += 10 * state.combo;
+            hud.setCoins(state.coins); audio.coin(state.combo);
+          }
+        }
+
         for (const r of subwayWorld.ramps) {
           const ds = state.s - r.s;
           if (!r.triggered && Math.abs(ds) < r.length * 0.52 && Math.abs(state.x - r.x) < r.halfW + BIKE_HALF_WIDTH && state.y < r.height + 0.9) {
@@ -421,12 +435,11 @@ async function bootstrap(): Promise<void> {
             if (prog > 0.55) {
               r.triggered = true; state.vy = r.launchVy; state.speed = Math.max(state.speed, r.boostSpeed);
               state.boostTimer = Math.max(state.boostTimer, 1.65); state.boostCount += 1;
-              audio.boost(); input.vibrate([20, 20, 35]); hud.showToast('BOOST', 'boost', 0.85);
+              audio.boost(); input.vibrate([20, 20, 35]); hud.showToast('NITRO BOOST!', 'boost', 0.85);
             }
           }
         }
 
-        // Road obstacles + Subway Surfers duck-gates!
         if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
         else {
           for (const obs of subwayWorld.obstacles) {
@@ -440,25 +453,43 @@ async function bootstrap(): Promise<void> {
           }
         }
 
-        // Oncoming Indian Trains
+        // Oncoming Indian Trains + NEAR-MISS Adrenaline Combo!
         let warnTrain = false;
         for (const tr of subwayWorld.trains) {
           const distAhead = tr.s - state.s;
-          const inSameLane = Math.abs(state.x - tr.x) < tr.halfW + BIKE_HALF_WIDTH + 0.25;
-          if (inSameLane && distAhead > 0 && distAhead < 140) {
+          const latDist = Math.abs(state.x - tr.x);
+          const inSameLane = latDist < tr.halfW + BIKE_HALF_WIDTH + 0.25;
+          if (inSameLane && distAhead > 0 && distAhead < 145) {
             warnTrain = true;
             if (!tr.hornPlayed && distAhead < 120) { tr.hornPlayed = true; audio.trainHorn(); }
           }
-          if (!tr.passPlayed && tr.s < state.s + 2 && tr.s + tr.length > state.s - 2 && Math.abs(state.x - tr.x) < 4.5) {
+
+          // THRILLING NEAR-MISS ADRENALINE BONUS!
+          if (!tr.nearMissGiven && distAhead < 1.2 && distAhead > -5.5 && latDist >= tr.halfW + BIKE_HALF_WIDTH - 0.08 && latDist < tr.halfW + BIKE_HALF_WIDTH + 1.65 && state.y < tr.clearH) {
+            tr.nearMissGiven = true;
+            state.combo = Math.min(5, state.combo + 1);
+            state.comboTimer = 4.2;
+            state.score += 50 * state.combo;
+            state.boostTimer = Math.max(state.boostTimer, 0.55);
+            state.shakeTimer = Math.max(state.shakeTimer, 0.14);
+            audio.nearMiss(); input.vibrate(28);
+            const f = spline.getFrame(state.s);
+            particles.burst(f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, 0.9), 10, '#ffd466', 6, 3, 0.35);
+            hud.showToast(`NEAR MISS! ×${state.combo}`, 'bonus', 0.95);
+          }
+
+          if (!tr.passPlayed && tr.s < state.s + 2 && tr.s + tr.length > state.s - 2 && latDist < 4.5) {
             tr.passPlayed = true; audio.trainPass();
           }
-          if (state.s + 0.7 > tr.s && state.s - 0.7 < tr.s + tr.length && Math.abs(state.x - tr.x) < tr.halfW + BIKE_HALF_WIDTH - 0.08) {
+          if (state.s + 0.7 > tr.s && state.s - 0.7 < tr.s + tr.length && latDist < tr.halfW + BIKE_HALF_WIDTH - 0.08) {
             if (state.y >= tr.clearH - 0.2) {
-              if (!tr.jumpBonusGiven) { tr.jumpBonusGiven = true; audio.bonus(); hud.showToast('TRAIN JUMP!', 'bonus', 1.15); }
+              if (!tr.jumpBonusGiven) { tr.jumpBonusGiven = true; state.score += 150; audio.bonus(); hud.showToast('TRAIN JUMP! +150', 'bonus', 1.15); }
             } else if (state.invulnTimer <= 0) { triggerCrash('TRAIN HIT!'); return; }
           }
         }
         hud.setTrainWarning(warnTrain);
+        hud.setScore(state.score);
+        hud.setMagnetTimer(state.magnetTimer);
 
         subwayWorld.checkpoints.forEach((cp, idx) => {
           if (!cp.reached && state.s >= cp.s) {
@@ -547,7 +578,7 @@ async function bootstrap(): Promise<void> {
     if (state.mode === 'playing') {
       const dragNorm = input.consumeDragNormalized();
       if (Math.abs(dragNorm) > 0) {
-        const gain = activeLevel === 'indian-subway' ? 24.5 : 15.2;
+        const gain = activeLevel === 'indian-subway' ? 25.0 : 15.2;
         state.targetX = Math.max(-limitX, Math.min(limitX, state.targetX + dragNorm * gain));
       }
     } else input.consumeDragNormalized();
@@ -569,10 +600,15 @@ async function bootstrap(): Promise<void> {
     }
 
     if (state.mode === 'playing') {
-      if (state.y < 0.14 && (Math.abs(state.vx) > 2.5 || state.inWater || state.boostTimer > 0)) {
+      // Twin nitro flames / dust rooster-tail behind mufflers & tire!
+      if (state.boostTimer > 0) {
+        for (const ex of [-0.24, 0.24]) {
+          const ep = pf.pos.clone().addScaledVector(pf.right, state.x + ex).addScaledVector(pf.fwd, -1.25).addScaledVector(pf.up, state.y + 0.92);
+          particles.spawn(ep, { x: (Math.random() - 0.5) * 0.8, y: 0.4 + Math.random() * 0.6, z: (Math.random() - 0.5) * 0.8 }, Math.random() > 0.4 ? '#ffaa22' : '#ffef88', 0.18);
+        }
+      } else if (state.y < 0.14 && (Math.abs(state.vx) > 2.5 || state.inWater)) {
         const rearP = pf.pos.clone().addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.25).addScaledVector(pf.fwd, -0.95).addScaledVector(pf.up, 0.16);
         if (state.inWater) particles.spawn(rearP, { x: (Math.random() - 0.5) * 4, y: 2.8 + Math.random() * 3.5, z: (Math.random() - 0.5) * 3 }, '#8ce0f5', 0.36);
-        else if (state.boostTimer > 0) particles.spawn(rearP, { x: (Math.random() - 0.5) * 2.2, y: 1.2 + Math.random() * 1.6, z: (Math.random() - 0.5) * 2 }, '#f5c84b', 0.28);
         else particles.spawn(rearP, { x: -state.vx * 0.2 + (Math.random() - 0.5) * 1.4, y: 0.7 + Math.random() * 1.1, z: (Math.random() - 0.5) * 1.2 }, activeLevel === 'indian-subway' ? '#a69e94' : '#eef5fc', 0.32);
       }
 
@@ -593,8 +629,6 @@ async function bootstrap(): Promise<void> {
     pipeline.sunLight.position.set(snapX, snapY, snapZ).addScaledVector(sky.sunDirection, 64);
     pipeline.sunLight.target.updateMatrixWorld();
 
-    // Subway Surfers Elevated High-Visibility Chase Camera!
-    // Higher & wider view lets you read all 4 tracks, oncoming trains, coins & both roads far ahead!
     const isSubway = activeLevel === 'indian-subway';
     const backDist = state.mode === 'title' ? (isSubway ? 8.2 : 5.6) : (isSubway ? 9.0 : 6.6) + Math.max(0, state.speed - baseSpeed) * 0.06;
     const camHeight = state.mode === 'title' ? (isSubway ? 5.15 : 2.65) : (isSubway ? 5.45 : 3.2) + state.y * 0.28;
@@ -629,7 +663,7 @@ async function bootstrap(): Promise<void> {
     camera.rotateZ(state.smoothRoll);
 
     const targetFov = state.mode === 'playing'
-      ? 62 + Math.max(0, (state.speed - baseSpeed) * 0.72) + (state.boostTimer > 0 ? 4.5 : 0)
+      ? 62 + Math.max(0, (state.speed - baseSpeed) * 0.78) + (state.boostTimer > 0 ? 5.5 : 0)
       : 59;
     if (Math.abs(camera.fov - targetFov) > 0.04) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * frameDt));
@@ -643,7 +677,7 @@ async function bootstrap(): Promise<void> {
     audio.updateAmbience(state.speed, Math.abs(state.vx), state.mode === 'playing', state.y > 0.3, state.inWater, inBarn);
 
     const boostAmt = state.boostTimer > 0 ? Math.min(1, state.boostTimer * 1.15) : 0;
-    const speedNorm = state.mode === 'playing' ? Math.min(1, Math.max(0, (state.speed - 18) / 30)) : 0;
+    const speedNorm = state.mode === 'playing' ? Math.min(1, Math.max(0, (state.speed - 18) / 32)) : 0;
     pipeline.render(boostAmt, speedNorm, state.crashFlash);
   }
 
@@ -651,7 +685,8 @@ async function bootstrap(): Promise<void> {
     getState: () => ({
       level: activeLevel, mode: state.mode, s: Number(state.s.toFixed(2)), x: Number(state.x.toFixed(2)),
       y: Number(state.y.toFixed(2)), speed: Number(state.speed.toFixed(2)), coins: state.coins,
-      timer: Number(state.timer.toFixed(2)), quality, ducking: state.ducking
+      score: Math.floor(state.score), combo: state.combo, magnet: Number(state.magnetTimer.toFixed(1)),
+      timer: Number(state.timer.toFixed(2)), quality
     }),
     start: startGame,
     switchLevel

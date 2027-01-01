@@ -179,8 +179,17 @@ export class AudioEngine {
     src.start(t);
     src.stop(t + 0.52);
   }
-  public coin(): void {
-    this.tone(987.77, 1318.5, 0.11, 'sine', 0.085);
+  public coin(combo = 1): void {
+    const pitch = Math.min(1.5, 1 + (combo - 1) * 0.08);
+    this.tone(987.77 * pitch, 1318.5 * pitch, 0.11, 'sine', 0.085);
+  }
+  public nearMiss(): void {
+    this.trainPass();
+    this.tone(660, 1046.5, 0.14, 'triangle', 0.11);
+  }
+  public magnet(): void {
+    this.tone(440, 880, 0.14, 'sine', 0.11);
+    setTimeout(() => this.tone(660, 1320, 0.18, 'triangle', 0.12), 75);
   }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {

@@ -25,7 +25,6 @@ export interface PBRTextureSet {
   finishCheck: THREE.Texture;
   spruceBranch: THREE.Texture;
   particlePuff: THREE.Texture;
-  // Indian Subway / Railway textures
   asphaltAlbedo: THREE.Texture;
   asphaltNormal: THREE.Texture;
   ballastAlbedo: THREE.Texture;
@@ -34,6 +33,14 @@ export interface PBRTextureSet {
   concreteNormal: THREE.Texture;
   indianCoachBlue: THREE.Texture;
   vandeBharatSide: THREE.Texture;
+  // v2 rich Indian street & railway textures
+  facadeOchre: THREE.Texture;
+  facadeTerracotta: THREE.Texture;
+  facadeTeal: THREE.Texture;
+  neemFoliage: THREE.Texture;
+  stationDadar: THREE.Texture;
+  stationRajiv: THREE.Texture;
+  steelTruss: THREE.Texture;
 }
 
 function loadTex(
@@ -43,7 +50,8 @@ function loadTex(
   aniso: number,
   repeatX = 1,
   repeatY = 1,
-  clampX = false
+  clampX = false,
+  clampY = false
 ): Promise<THREE.Texture> {
   return new Promise((resolve, reject) => {
     loader.load(
@@ -51,7 +59,7 @@ function loadTex(
       (tex) => {
         tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         tex.wrapS = clampX ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
+        tex.wrapT = clampY ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
         tex.repeat.set(repeatX, repeatY);
         tex.anisotropy = aniso;
         tex.needsUpdate = true;
@@ -81,7 +89,9 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     asphaltAlbedo, asphaltNormal,
     ballastAlbedo, ballastNormal,
     concreteAlbedo, concreteNormal,
-    indianCoachBlue, vandeBharatSide
+    indianCoachBlue, vandeBharatSide,
+    facadeOchre, facadeTerracotta, facadeTeal,
+    neemFoliage, stationDadar, stationRajiv, steelTruss
   ] = await Promise.all([
     loadTex(loader, 'snow_albedo.png', true, aniso, 2, 74),
     loadTex(loader, 'snow_normal.png', false, aniso, 2, 74),
@@ -105,22 +115,24 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     loadTex(loader, 'silo_metal_albedo.png', true, aniso, 2, 2),
     loadTex(loader, 'silo_metal_normal.png', false, aniso, 2, 2),
     loadTex(loader, 'finish_check_albedo.png', true, aniso, 1, 1),
-    loadTex(loader, 'spruce_branch_rgba.png', true, aniso, 1, 1, true),
-    loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true),
+    loadTex(loader, 'spruce_branch_rgba.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true, true),
     loadTex(loader, 'asphalt_albedo.png', true, aniso, 1, 90, true),
     loadTex(loader, 'asphalt_normal.png', false, aniso, 1, 90, true),
     loadTex(loader, 'ballast_albedo.png', true, aniso, 4, 105),
     loadTex(loader, 'ballast_normal.png', false, aniso, 4, 105),
     loadTex(loader, 'concrete_albedo.png', true, aniso, 2, 1),
     loadTex(loader, 'concrete_normal.png', false, aniso, 2, 1),
-    loadTex(loader, 'indian_coach_blue.png', true, aniso, 1, 1, true),
-    loadTex(loader, 'vande_bharat_side.png', true, aniso, 1, 1, true)
+    loadTex(loader, 'indian_coach_blue.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'vande_bharat_side.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'facade_ochre.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'facade_terracotta.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'facade_teal.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'neem_foliage_rgba.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'station_dadar.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'station_rajiv.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'steel_truss_rgba.png', true, aniso, 3, 1, false, true)
   ]);
-
-  spruceBranch.wrapT = THREE.ClampToEdgeWrapping;
-  particlePuff.wrapT = THREE.ClampToEdgeWrapping;
-  indianCoachBlue.wrapT = THREE.ClampToEdgeWrapping;
-  vandeBharatSide.wrapT = THREE.ClampToEdgeWrapping;
 
   return {
     snowAlbedo, snowNormal, snowRough,
@@ -136,6 +148,8 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     asphaltAlbedo, asphaltNormal,
     ballastAlbedo, ballastNormal,
     concreteAlbedo, concreteNormal,
-    indianCoachBlue, vandeBharatSide
+    indianCoachBlue, vandeBharatSide,
+    facadeOchre, facadeTerracotta, facadeTeal,
+    neemFoliage, stationDadar, stationRajiv, steelTruss
   };
 }

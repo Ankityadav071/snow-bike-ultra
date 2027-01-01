@@ -12,8 +12,11 @@ export interface HUDCallbacks {
 
 export class HUD {
   private readonly timerEl: HTMLElement;
+  private readonly scoreEl: HTMLElement;
+  private readonly scorePill: HTMLElement;
   private readonly coinEl: HTMLElement;
   private readonly coinPill: HTMLElement;
+  private readonly magnetPill: HTMLElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
   private readonly cpTicksWrap: HTMLElement;
@@ -49,9 +52,10 @@ export class HUD {
     root.innerHTML = `
       <div class="hud-top">
         <div class="hud-row">
-          <div style="display:flex;gap:6px;align-items:center">
-            <div class="glass-pill"><small>TIME</small><span id="ui-timer">00.00</span></div>
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:nowrap">
+            <div class="glass-pill"><small>T</small><span id="ui-timer">00.00</span></div>
             <div class="glass-pill" id="ui-coin-pill" style="color:#ffd84d"><small>●</small><span id="ui-coins">0</span></div>
+            <div class="glass-pill" id="ui-score-pill" style="color:#9ae6ff;display:none"><small>PTS</small><span id="ui-score">0</span></div>
           </div>
           <div class="hud-actions">
             <button class="chip-btn ${initialQuality === 'ultra' ? 'ultra' : ''}" id="btn-quality" title="Graphics Quality">${initialQuality.toUpperCase()}</button>
@@ -79,6 +83,7 @@ export class HUD {
 
       <div class="train-warn" id="ui-train-warn">⚠ TRAIN AHEAD</div>
       <div class="toast" id="ui-toast">BOOST</div>
+      <div class="glass-pill" id="ui-magnet-pill" style="position:absolute;left:14px;bottom:max(18px,env(safe-area-inset-bottom));color:#4ff0ff;display:none;border-color:rgba(79,240,255,0.55)"><small>🧲</small><span id="ui-magnet-t">8s</span></div>
 
       <div class="speed-gauge" id="ui-speed-wrap">
         <strong id="ui-speed">0</strong>
@@ -92,7 +97,7 @@ export class HUD {
             <button class="level-tab ${initialLevel === 'snowy-farm' ? 'active' : ''}" id="tab-snow">Snowy Farm</button>
           </div>
           <h1 class="title" id="ui-title">INDIAN<br/>SUBWAY</h1>
-          <p class="subtitle" id="ui-subtitle">Drag L/R · Swipe Up Jump · Down Duck</p>
+          <p class="subtitle" id="ui-subtitle">Weave trains, chain near-misses &amp; grab magnets!</p>
         </div>
         <div class="cta-stack">
           <div class="swipe-hint">
@@ -128,6 +133,9 @@ export class HUD {
     this.timerEl = root.querySelector('#ui-timer')!;
     this.coinEl = root.querySelector('#ui-coins')!;
     this.coinPill = root.querySelector('#ui-coin-pill')!;
+    this.scoreEl = root.querySelector('#ui-score')!;
+    this.scorePill = root.querySelector('#ui-score-pill')!;
+    this.magnetPill = root.querySelector('#ui-magnet-pill')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
     this.cpTicksWrap = root.querySelector('#ui-cp-wrap')!;
@@ -166,9 +174,10 @@ export class HUD {
     this.tabSubway.classList.toggle('active', isSubway);
     this.tabSnow.classList.toggle('active', !isSubway);
     this.coinPill.style.display = isSubway ? 'inline-flex' : 'none';
+    this.scorePill.style.display = isSubway ? 'inline-flex' : 'none';
     this.titleEl.innerHTML = isSubway ? 'INDIAN<br/>SUBWAY' : 'SNOW BIKE<br/>ULTRA';
     this.subtitleEl.textContent = isSubway
-      ? 'Drag L/R · Swipe Up Jump · Down Duck'
+      ? 'Weave trains, chain near-misses & grab magnets!'
       : 'Ride the alpine snow pass, hit ramps & clear the tractor';
     this.cpTicksWrap.innerHTML = cpPositions
       .map((s, i) => `<div class="cp-tick" id="ui-cp-${i}" style="left:${((s / trackLength) * 100).toFixed(2)}%"></div>`)
@@ -188,21 +197,24 @@ export class HUD {
     this.btnQuality.classList.toggle('ultra', preset === 'ultra');
   }
 
-  public setTrainWarning(show: boolean): void {
-    this.trainWarnEl.classList.toggle('show', show);
-  }
+  public setTrainWarning(show: boolean): void { this.trainWarnEl.classList.toggle('show', show); }
+  public setCoins(coins: number): void { this.coinEl.textContent = String(coins); }
+  public setScore(score: number): void { this.scoreEl.textContent = String(Math.floor(score)); }
 
-  public setCoins(coins: number): void {
-    this.coinEl.textContent = String(coins);
+  public setMagnetTimer(sec: number): void {
+    if (sec > 0.1) {
+      this.magnetPill.style.display = 'inline-flex';
+      this.magnetPill.querySelector('#ui-magnet-t')!.textContent = `${Math.ceil(sec)}s`;
+    } else {
+      this.magnetPill.style.display = 'none';
+    }
   }
 
   public setBestTime(best: number): void {
     if (best > 0) {
       this.startBest.style.display = 'inline-block';
       this.startBest.textContent = `BEST: ${best.toFixed(2)}s`;
-    } else {
-      this.startBest.style.display = 'none';
-    }
+    } else this.startBest.style.display = 'none';
   }
 
   public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water', duration = 1.0): void {
@@ -222,16 +234,18 @@ export class HUD {
     this.startOverlay.classList.toggle('hidden', mode !== 'title');
     this.finishOverlay.classList.toggle('hidden', mode !== 'finished');
     this.speedGauge.classList.toggle('visible', mode === 'playing' || mode === 'crashed');
-    if (mode !== 'playing') this.setTrainWarning(false);
+    if (mode !== 'playing') { this.setTrainWarning(false); this.setMagnetTimer(0); }
   }
 
   public resetProgress(): void {
     this.timerEl.textContent = '00.00';
     this.coinEl.textContent = '0';
+    this.scoreEl.textContent = '0';
     this.progressFill.style.width = '0%';
     this.progressDot.style.left = '0%';
     this.cpTicks.forEach((el) => el.classList.remove('reached'));
     this.setTrainWarning(false);
+    this.setMagnetTimer(0);
   }
 
   public markCheckpoint(idx: number): void { this.cpTicks[idx]?.classList.add('reached'); }
