@@ -25,6 +25,8 @@ export class ParticleSystem {
 
   private readonly snowUniforms: { uTime: { value: number } };
   public readonly snowfall: THREE.Points;
+  private readonly rainUniforms: { uTime: { value: number } };
+  public readonly rainfall: THREE.LineSegments;
 
   constructor(puffTex: THREE.Texture, maxParticles = 320, snowCount = 380) {
     this.max = maxParticles;
@@ -98,6 +100,57 @@ export class ParticleSystem {
     });
     this.snowfall = new THREE.Points(snowGeo, snowMat);
     this.snowfall.frustumCulled = false;
+
+    // 100% GPU-animated heavy Monsoon Rain streaks for Western Ghats!
+    const rainCount = 340;
+    const rainPos = new Float32Array(rainCount * 2 * 3);
+    const rainSeed = new Float32Array(rainCount * 2);
+    const rainTip = new Float32Array(rainCount * 2);
+    for (let i = 0; i < rainCount; i++) {
+      const rx = (Math.random() - 0.5) * 34;
+      const ry = Math.random() * 22;
+      const rz = (Math.random() - 0.5) * 44;
+      const sd = Math.random() * 100;
+      rainPos[i * 6] = rx; rainPos[i * 6 + 1] = ry; rainPos[i * 6 + 2] = rz;
+      rainPos[i * 6 + 3] = rx; rainPos[i * 6 + 4] = ry; rainPos[i * 6 + 5] = rz;
+      rainSeed[i * 2] = sd; rainSeed[i * 2 + 1] = sd;
+      rainTip[i * 2] = 0; rainTip[i * 2 + 1] = 1;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    rainGeo.setAttribute('aSeed', new THREE.BufferAttribute(rainSeed, 1));
+    rainGeo.setAttribute('aTip', new THREE.BufferAttribute(rainTip, 1));
+    this.rainUniforms = { uTime: { value: 0 } };
+    const rainMat = new THREE.ShaderMaterial({
+      uniforms: this.rainUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        attribute float aSeed;
+        attribute float aTip;
+        uniform float uTime;
+        varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          float spd = 28.0 + mod(aSeed, 9.0);
+          p.y = mod(p.y - uTime * spd + 22.0, 22.0) - 2.0;
+          p.y += aTip * 1.45;
+          p.x -= aTip * 0.14;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vAlpha = smoothstep(40.0, 4.0, -mv.z) * (0.28 + aTip * 0.24);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAlpha;
+        void main() {
+          gl_FragColor = vec4(0.76, 0.88, 1.0, vAlpha);
+        }
+      `
+    });
+    this.rainfall = new THREE.LineSegments(rainGeo, rainMat);
+    this.rainfall.frustumCulled = false;
+    this.rainfall.visible = false;
   }
 
   public spawn(pos: THREE.Vector3, vel: { x: number; y: number; z: number }, colorHex: string, life = 0.55): void {
@@ -156,8 +209,12 @@ export class ParticleSystem {
       this.colAttr.needsUpdate = true;
     }
 
-    // GPU-only snowfall update
+    // GPU-only snowfall & monsoon rain updates
     this.snowfall.position.copy(centerPos).addScaledVector(forwardDir, 12);
     this.snowUniforms.uTime.value = elapsed;
+    if (this.rainfall.visible) {
+      this.rainfall.position.copy(centerPos).addScaledVector(forwardDir, 10);
+      this.rainUniforms.uTime.value = elapsed;
+    }
   }
 }

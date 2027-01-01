@@ -1,5 +1,6 @@
 import type { QualityPreset } from '../levels/types';
 import type { BikeLiveryId } from '../entities/Player';
+import type { LevelId } from '../levels/journey-world';
 
 export interface HUDCallbacks {
   onPlay: () => void;
@@ -7,6 +8,7 @@ export interface HUDCallbacks {
   onToggleMute: () => void;
   onToggleQuality: () => void;
   onSelectLivery: (id: BikeLiveryId) => void;
+  onSelectLevel: (id: LevelId) => void;
   onHorn: () => void;
   onJump: () => void;
   onNitro: () => void;
@@ -53,6 +55,7 @@ export class HUD {
     checkpointPositions: number[],
     initialQuality: QualityPreset,
     initialLivery: BikeLiveryId,
+    initialLevel: LevelId,
     cb: HUDCallbacks
   ) {
     root.innerHTML = `
@@ -120,6 +123,11 @@ export class HUD {
           <p class="subtitle">${subtitle}</p>
         </div>
         <div class="cta-stack">
+          <div class="level-row" aria-label="Select Level">
+            <button class="lvl-pill ${initialLevel === 1 ? 'active' : ''}" data-level="1">LVL 1 · HIMALAYA</button>
+            <button class="lvl-pill ${initialLevel === 2 ? 'active' : ''}" data-level="2">LVL 2 · GOA</button>
+            <button class="lvl-pill ${initialLevel === 3 ? 'active' : ''}" data-level="3">LVL 3 · ALL 8</button>
+          </div>
           <div class="livery-row" aria-label="Bike Color">
             <button class="livery-dot blue ${initialLivery === 'blue' ? 'active' : ''}" data-livery="blue" title="Racing Blue"></button>
             <button class="livery-dot saffron ${initialLivery === 'saffron' ? 'active' : ''}" data-livery="saffron" title="Saffron Fire"></button>
@@ -201,6 +209,14 @@ export class HUD {
         const id = btn.dataset.livery as BikeLiveryId;
         this.liveryBtns.forEach((b) => b.classList.toggle('active', b === btn));
         cb.onSelectLivery(id);
+      });
+    });
+
+    Array.from(root.querySelectorAll('.lvl-pill')).forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = Number((el as HTMLButtonElement).dataset.level) as LevelId;
+        cb.onSelectLevel(id);
       });
     });
   }

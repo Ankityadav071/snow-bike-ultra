@@ -206,11 +206,39 @@ export class AudioEngine {
     this.tone(1180 * pitch, 1760 * pitch, 0.09, 'sine', 0.11);
     setTimeout(() => this.tone(2240 * pitch, 1980 * pitch, 0.12, 'triangle', 0.06), 30);
   }
+  private brassHonk(f1: number, f2: number, startOffset: number, dur: number, vol: number): void {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + startOffset;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1180, t0);
+    filter.Q.setValueAtTime(2.4, t0);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.setValueAtTime(vol * 0.92, t0 + dur - 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    [f1, f2].forEach((freq) => {
+      const osc = this.ctx!.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(filter);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    });
+  }
   public horn(reply = false): void {
-    const f1 = reply ? 360 : 415;
-    const f2 = reply ? 450 : 520;
-    this.tone(f1, f1, 0.2, 'sawtooth', reply ? 0.06 : 0.09);
-    this.tone(f2, f2, 0.2, 'sawtooth', reply ? 0.05 : 0.08);
+    if (!this.ctx || this.muted) return;
+    if (reply) {
+      // Polite auto reply beep
+      this.brassHonk(350, 440, 0.0, 0.14, 0.055);
+    } else {
+      // Realistic punchy Indian dual-tone bike double-honk ("POM-POM!")
+      this.brassHonk(392, 494, 0.0, 0.11, 0.095);
+      this.brassHonk(392, 494, 0.15, 0.14, 0.105);
+    }
   }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {

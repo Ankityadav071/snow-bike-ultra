@@ -2,16 +2,11 @@ import './ui/style.css';
 import * as THREE from 'three';
 import type { QualityPreset } from './levels/types';
 import {
-  BARN_PASS_S,
-  BIOMES,
-  CHECKPOINT_S,
+  LEVEL_METAS,
   PLAYER_LIMIT_X,
-  RIVER_RANGE,
-  TOTAL_LENGTH,
-  TRACK_LENGTH,
-  buildJourneyWorld,
-  getBiomeIndexAt,
-  getBlendedLighting
+  RAMP_BOOST_SPEED,
+  buildWorldForLevel,
+  type LevelId
 } from './levels/journey-world';
 import { createRenderPipeline } from './engine/Renderer';
 import { createPhysicalSky } from './engine/SkyShader';
@@ -26,12 +21,9 @@ import { HUD } from './ui/HUD';
 const BIKE_HALF_WIDTH = 0.48;
 const GRAVITY = 31;
 const JUMP_VY = 12.2;
-const BASE_SPEED = 24;
-const MAX_BOOST_SPEED = 47;
-const MAX_NITRO_SPEED = 51;
+const CRUISE_SPEED = 26;       // Consistent smooth cruise (~81 km/h)
+const NITRO_SPEED = 46;        // Consistent blazing Nitro (~143 km/h)
 const FIXED_DT = 1 / 120;
-const BEST_TIME_KEY = 'dilli_to_himalaya_best_v1';
-const BEST_SCORE_KEY = 'dilli_to_himalaya_score_v1';
 const LIVERY_KEY = 'dilli_to_himalaya_livery_v1';
 
 async function bootstrap(): Promise<void> {
@@ -40,9 +32,15 @@ async function bootstrap(): Promise<void> {
   const hudRoot = document.getElementById('hud-root')!;
 
   const params = new URLSearchParams(window.location.search);
+  const rawLvl = parseInt(params.get('lvl') || '1', 10);
+  const levelId: LevelId = rawLvl === 2 || rawLvl === 3 ? rawLvl : 1;
+  const levelMeta = LEVEL_METAS.find((m) => m.id === levelId) ?? LEVEL_METAS[0];
+  const BEST_TIME_KEY = `dilli_himalaya_best_time_l${levelId}_v2`;
+  const BEST_SCORE_KEY = `dilli_himalaya_best_score_l${levelId}_v2`;
+
   const startSParam = parseFloat(params.get('s') || '');
   const initialS = Number.isFinite(startSParam)
-    ? Math.max(6, Math.min(TRACK_LENGTH - 20, startSParam))
+    ? Math.max(6, Math.min(levelMeta.trackLength - 20, startSParam))
     : 18;
 
   const savedLivery = (localStorage.getItem(LIVERY_KEY) as BikeLiveryId | null) || 'blue';
@@ -50,9 +48,9 @@ async function bootstrap(): Promise<void> {
 
   let quality: QualityPreset = 'ultra';
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(BIOMES[0].fogColor, BIOMES[0].fogDensity);
+  scene.fog = new THREE.FogExp2('#c3d9ee', 0.0019);
 
-  // camera.far >= 720 ensures the 520m physical SkyShader dome & distant peaks never clip!
+  // camera.far >= 820 ensures the 520m SkyShader dome & distant peaks never clip!
   const camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.2, 820);
   const pipeline = createRenderPipeline(canvas, scene, camera, quality);
   const sky = createPhysicalSky();
@@ -66,16 +64,20 @@ async function bootstrap(): Promise<void> {
   scene.add(player.shadowBlob);
 
   let input: InputManager;
+  const textures = await loadAllTextures(pipeline.renderer);
+  const world = buildWorldForLevel(levelId, textures, sky.sunDirection);
+  scene.add(world.group);
 
   const hud = new HUD(
     hudRoot,
-    '5-Biome Indian Journey',
-    'DILLI TO<br/>HIMALAYA',
-    'Delhi → Farms → Temples → Mountains → Snow',
-    TRACK_LENGTH,
-    CHECKPOINT_S,
+    levelMeta.badge,
+    levelMeta.title,
+    levelMeta.subtitle,
+    world.trackLength,
+    world.checkpoints.map((c) => c.s),
     quality,
     currentLivery,
+    levelId,
     {
       onPlay: () => startGame(),
       onRestart: () => startGame(false),
@@ -96,19 +98,26 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         audio.jump();
       },
-      onHorn: () => { audio.unlock(); input?.queueHorn(); },
+      onSelectLevel: (id) => {
+        if (id === levelId) return;
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('lvl', String(id));
+        nextUrl.searchParams.delete('s');
+        window.location.href = nextUrl.toString();
+      },
+      onHorn: () => {
+        audio.unlock();
+        triggerHornNow();
+      },
       onJump: () => { audio.unlock(); input?.queueJump(); },
       onNitro: () => { audio.unlock(); input?.queueNitro(); }
     }
   );
 
-  const textures = await loadAllTextures(pipeline.renderer);
-  const world = buildJourneyWorld(textures, sky.sunDirection);
-  scene.add(world.group);
-
   const particles = new ParticleSystem(textures.particlePuff, 340, 440);
   scene.add(particles.points);
   scene.add(particles.snowfall);
+  scene.add(particles.rainfall);
 
   const trail = new TrailRibbon();
   scene.add(trail.mesh);
@@ -116,15 +125,10 @@ async function bootstrap(): Promise<void> {
   const state = {
     mode: 'title' as 'title' | 'playing' | 'crashed' | 'finished',
     s: initialS,
-    x: 0,
-    targetX: 0,
-    y: 0,
-    vx: 0,
-    vy: 0,
-    speed: 0,
+    x: 0, targetX: 0, y: 0, vx: 0, vy: 0, speed: 0,
     boostTimer: 0,
     nitroActive: 0,
-    nitroCharge: 25,
+    nitroCharge: 35,
     timer: 0,
     score: 0,
     bottles: 0,
@@ -135,7 +139,7 @@ async function bootstrap(): Promise<void> {
     boostCount: 0,
     crashCount: 0,
     checkpointS: initialS,
-    lastBiomeIdx: getBiomeIndexAt(initialS),
+    lastSegId: world.getSegmentAt(initialS).id,
     invulnTimer: 0,
     crashTimer: 0,
     shakeTimer: 0,
@@ -168,31 +172,45 @@ async function bootstrap(): Promise<void> {
     hud.setScoreCombo(state.score, state.bottleCombo);
   }
 
-  function applyAtmosphere(s: number): void {
-    const p = Math.max(0, Math.min(1, s / TRACK_LENGTH));
-    sky.setProgress(p);
-    const lit = getBlendedLighting(s);
-    const fog = scene.fog as THREE.FogExp2;
-    fog.color.copy(lit.fogColor);
-    fog.density = lit.fogDensity;
+  function triggerHornNow(): void {
+    if (state.hornCooldown > 0) return;
+    state.hornCooldown = 0.38;
+    audio.horn(false);
+    player.triggerHornPulse();
+    input.vibrate([14, 18, 14]);
+    if (state.mode === 'playing' && world.honkNear(state.s, state.x)) {
+      setTimeout(() => audio.horn(true), 240);
+      hud.showToast('SIDE BHAI! +40', 'biome', 0.72);
+      addScore(40);
+    }
+  }
 
-    world.water.material.uniforms.uFogColor.value.copy(lit.fogColor);
-    world.water.material.uniforms.uFogDensity.value = lit.fogDensity;
+  function applyAtmosphere(s: number): void {
+    const atm = world.getBlendedAtmosphere(s);
+    sky.setProgress(atm.skyProgress);
+
+    const fog = scene.fog as THREE.FogExp2;
+    fog.color.copy(atm.fogColor);
+    fog.density = atm.fogDensity;
+
+    world.water.material.uniforms.uFogColor.value.copy(atm.fogColor);
+    world.water.material.uniforms.uFogDensity.value = atm.fogDensity;
     world.water.material.uniforms.uSunDir.value.copy(sky.sunDirection);
 
-    pipeline.sunLight.color.copy(lit.sunColor);
-    pipeline.sunLight.intensity = lit.sunIntensity;
-    pipeline.hemiLight.color.copy(lit.hemiSky);
-    pipeline.hemiLight.groundColor.copy(lit.hemiGround);
-    pipeline.hemiLight.intensity = lit.hemiIntensity;
-    pipeline.renderer.toneMappingExposure = lit.exposure;
+    pipeline.sunLight.color.copy(atm.sunColor);
+    pipeline.sunLight.intensity = atm.sunIntensity;
+    pipeline.hemiLight.color.copy(atm.hemiSky);
+    pipeline.hemiLight.groundColor.copy(atm.hemiGround);
+    pipeline.hemiLight.intensity = atm.hemiIntensity;
+    pipeline.renderer.toneMappingExposure = atm.exposure;
 
-    player.setHeadlightStrength(lit.headlight);
-    particles.snowfall.visible = lit.snowfall > 0.08;
-    trail.mesh.visible = s > 2090;
-    hud.setBiome(lit.biome.label, lit.biome.timeLabel);
+    player.setHeadlightStrength(atm.headlight);
+    particles.snowfall.visible = atm.snowfall > 0.08;
+    particles.rainfall.visible = atm.rainfall > 0.08;
+    trail.mesh.visible = world.getSegmentAt(s).id === 'snow';
+    hud.setBiome(atm.biome.label, atm.biome.timeLabel);
     if (state.mode === 'title') {
-      hud.updateStats(0, (s / TRACK_LENGTH) * 100, 0, false, state.nitroCharge);
+      hud.updateStats(0, (s / world.trackLength) * 100, 0, false, state.nitroCharge);
     }
   }
 
@@ -203,13 +221,13 @@ async function bootstrap(): Promise<void> {
     state.mode = play ? 'playing' : 'title';
     state.s = startS;
     state.x = 0; state.targetX = 0; state.y = 0; state.vx = 0; state.vy = 0;
-    state.speed = play ? BASE_SPEED * 0.85 : 0;
+    state.speed = play ? CRUISE_SPEED : 0;
     state.boostTimer = 0; state.nitroActive = 0; state.nitroCharge = 35;
     state.timer = 0; state.score = 0;
     state.bottles = 0; state.bottleCombo = 0; state.bottleComboTimer = 0;
     state.boostCount = 0; state.crashCount = 0;
     state.checkpointS = startS;
-    state.lastBiomeIdx = getBiomeIndexAt(startS);
+    state.lastSegId = world.getSegmentAt(startS).id;
     state.invulnTimer = 0; state.crashTimer = 0;
     state.shakeTimer = 0; state.crashFlash = 0; state.squash = 0;
     state.inWater = false; state.steerTilt = 0; state.coyoteTimer = 0; state.hornCooldown = 0;
@@ -218,7 +236,7 @@ async function bootstrap(): Promise<void> {
     world.resetRampsFrom(0);
     world.checkpoints.forEach((cp, idx) => {
       cp.reached = cp.s <= startS;
-      const col = cp.reached ? '#1eb96d' : ['#52c41a', '#ff9922', '#9c6ade', '#55b4ff'][idx];
+      const col = cp.reached ? '#1eb96d' : ['#52c41a', '#ff9922', '#9c6ade', '#55b4ff'][idx % 4];
       cp.bannerMat?.color.set(col);
       cp.bannerMat?.emissive.set(col);
       cp.flagMat?.color.set(col);
@@ -265,7 +283,7 @@ async function bootstrap(): Promise<void> {
     state.mode = 'playing';
     state.s = state.checkpointS;
     state.x = 0; state.targetX = 0; state.y = 0.2; state.vx = 0; state.vy = 0;
-    state.speed = BASE_SPEED * 0.9; state.invulnTimer = 1.25;
+    state.speed = CRUISE_SPEED; state.invulnTimer = 1.25;
     state.boostTimer = 0; state.nitroActive = 0; state.inWater = false; state.crashFlash = 0;
     player.visual.rotation.set(0, 0, 0);
     world.resetRampsFrom(state.checkpointS - 5);
@@ -296,16 +314,16 @@ async function bootstrap(): Promise<void> {
   }
 
   function stepPhysics(dt: number): void {
+    if (state.hornCooldown > 0) state.hornCooldown = Math.max(0, state.hornCooldown - dt);
+
     if (state.mode === 'playing') {
       state.timer += dt;
-      if (state.hornCooldown > 0) state.hornCooldown = Math.max(0, state.hornCooldown - dt);
 
       const kDir = input.keyDirection();
       if (kDir !== 0) {
         state.targetX = Math.max(-PLAYER_LIMIT_X, Math.min(PLAYER_LIMIT_X, state.targetX + kDir * 16.5 * dt));
       }
 
-      // Critically-damped spring steering
       const force = (state.targetX - state.x) * 130 - state.vx * 21.5;
       state.vx += force * dt;
       state.x += state.vx * dt;
@@ -315,7 +333,6 @@ async function bootstrap(): Promise<void> {
       const targetTilt = Math.max(-1, Math.min(1, state.vx * 0.085 + kDir * 0.15));
       state.steerTilt = THREE.MathUtils.lerp(state.steerTilt, targetTilt, 1 - Math.exp(-14 * dt));
 
-      // Coyote-time Jump
       if (state.y <= 0.04 && state.vy <= 0.1) state.coyoteTimer = 0.09;
       else state.coyoteTimer = Math.max(0, state.coyoteTimer - dt);
 
@@ -329,30 +346,17 @@ async function bootstrap(): Promise<void> {
         particles.burst(
           jf.pos.clone().addScaledVector(jf.right, state.x).addScaledVector(jf.up, 0.2),
           8,
-          state.s > 2090 ? '#eef5fc' : '#e6d8be',
+          world.getSegmentAt(state.s).id === 'snow' ? '#eef5fc' : '#e6d8be',
           4.5, 2.0, 0.35
         );
       }
 
-      // Delhi Twin-Tone Horn (`📣` / `H` — nudges nearby autos out of your lane!)
-      if (input.consumeHorn() && state.hornCooldown <= 0) {
-        state.hornCooldown = 0.65;
-        audio.horn(false);
-        player.triggerHornPulse();
-        input.vibrate([15, 20, 15]);
-        if (world.honkNear(state.s, state.x)) {
-          setTimeout(() => audio.horn(true), 180);
-          hud.showToast('SIDE BHAI!', 'biome', 0.72);
-          addScore(40);
-        }
-      }
+      if (input.consumeHorn()) triggerHornNow();
 
-      // Active Nitro Trigger (`⚡` / Double-Tap / Shift / E)
       if (input.consumeNitro() && state.nitroCharge >= 30 && state.nitroActive <= 0) {
-        state.nitroActive = 1.65 + (state.nitroCharge / 100) * 1.1;
+        state.nitroActive = 1.9 + (state.nitroCharge / 100) * 0.9;
         state.nitroCharge = Math.max(0, state.nitroCharge - 35);
-        state.boostTimer = Math.max(state.boostTimer, state.nitroActive);
-        state.shakeTimer = 0.18;
+        state.shakeTimer = 0.16;
         audio.nitro();
         input.vibrate([25, 20, 45]);
         hud.showToast('NITRO OVERDRIVE!', 'boost', 1.0);
@@ -360,7 +364,7 @@ async function bootstrap(): Promise<void> {
 
       if (state.nitroActive > 0) {
         state.nitroActive = Math.max(0, state.nitroActive - dt);
-        state.nitroCharge = Math.max(0, state.nitroCharge - dt * 16);
+        state.nitroCharge = Math.max(0, state.nitroCharge - dt * 15);
       }
       if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
       if (state.bottleComboTimer > 0) {
@@ -371,27 +375,31 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      const nowInWater = state.s >= RIVER_RANGE.start && state.s <= RIVER_RANGE.end && state.y < 0.35;
+      let nowInWater = false;
+      for (let i = 0; i < world.riverRanges.length; i++) {
+        const rr = world.riverRanges[i];
+        if (state.s >= rr.start && state.s <= rr.end && state.y < 0.35) { nowInWater = true; break; }
+      }
       if (nowInWater && !state.inWater) {
-        audio.splash();
-        input.vibrate(28);
+        audio.splash(); input.vibrate(28);
         hud.showToast('RIVER SPLASH', 'water', 0.72);
       }
       state.inWater = nowInWater;
 
+      // Predictable, silky-smooth speed curve (ZERO erratic ramp spikes or mid-air drops!)
       const isNitro = state.nitroActive > 0;
+      const isRampBoost = state.boostTimer > 0;
       const targetSpeed = isNitro
-        ? MAX_NITRO_SPEED
-        : state.boostTimer > 0
-          ? MAX_BOOST_SPEED
-          : nowInWater ? BASE_SPEED * 0.88 : BASE_SPEED;
-      const speedRate = targetSpeed > state.speed ? 7.2 : 3.2;
+        ? NITRO_SPEED
+        : isRampBoost
+          ? RAMP_BOOST_SPEED
+          : nowInWater ? CRUISE_SPEED * 0.9 : CRUISE_SPEED;
+      const speedRate = targetSpeed > state.speed ? 3.8 : 2.1;
       state.speed = THREE.MathUtils.lerp(state.speed, targetSpeed, 1 - Math.exp(-speedRate * dt));
       const dsMove = state.speed * dt;
       state.s += dsMove;
       state.score += dsMove * (isNitro ? 2.4 : 1.1);
 
-      // Vertical jump & suspension squash
       const wasAir = state.y > 0.06;
       if (state.y > 0 || state.vy > 0) {
         state.vy -= GRAVITY * dt;
@@ -400,13 +408,11 @@ async function bootstrap(): Promise<void> {
           state.y = 0;
           if (wasAir && state.vy < -5) {
             state.squash = Math.min(0.28, Math.abs(state.vy) * 0.015);
-            audio.land();
-            input.vibrate(18);
+            audio.land(); input.vibrate(18);
             const lf = world.spline.getFrame(state.s);
             particles.burst(
               lf.pos.clone().addScaledVector(lf.right, state.x).addScaledVector(lf.up, 0.2),
-              12,
-              state.s > 2090 ? '#e8f1fa' : '#d8ccb8',
+              12, world.getSegmentAt(state.s).id === 'snow' ? '#e8f1fa' : '#d8ccb8',
               6.0, 2.2, 0.42
             );
           }
@@ -421,51 +427,43 @@ async function bootstrap(): Promise<void> {
         if (Math.abs(state.s - b.s) > 1.85) continue;
         if (Math.abs(state.x - b.x) > 1.42) continue;
         if (Math.abs(state.y + 0.85 - b.y) > 1.55) continue;
-        b.collected = true;
-        b.mesh.visible = false;
+        b.collected = true; b.mesh.visible = false;
         state.bottles += 1;
         state.bottleCombo = Math.min(5, state.bottleCombo + 1);
         state.bottleComboTimer = 2.4;
-        addNitro(9);
-        addScore(50);
-        audio.bottle(state.bottleCombo);
-        input.vibrate(10);
+        addNitro(9); addScore(50);
+        audio.bottle(state.bottleCombo); input.vibrate(10);
         hud.setBottles(state.bottles, true);
         particles.burst(b.basePos, 8, '#62f09a', 5.2, 3.0, 0.36);
       }
 
-      // Boost ramps
+      // Uniform, buttery-smooth Boost Ramps (always targets exact RAMP_BOOST_SPEED!)
       for (const r of world.ramps) {
+        if (r.triggered) continue;
         const ds = state.s - r.s;
-        if (!r.triggered && Math.abs(ds) < r.length * 0.52 && Math.abs(state.x - r.x) < r.halfW + BIKE_HALF_WIDTH && state.y < r.height + 0.9) {
+        if (Math.abs(ds) < r.length * 0.52 && Math.abs(state.x - r.x) < r.halfW + BIKE_HALF_WIDTH && state.y < r.height + 0.9) {
           const prog = Math.min(1, Math.max(0, (ds + r.length * 0.5) / r.length));
           if (state.y < prog * r.height) state.y = prog * r.height;
           if (prog > 0.56) {
             r.triggered = true;
             state.vy = r.launchVy;
-            state.speed = Math.max(state.speed, r.boostSpeed);
-            state.boostTimer = Math.max(state.boostTimer, 1.65);
+            state.boostTimer = 1.85; // uniform smooth boost window
             state.boostCount += 1;
-            addNitro(14);
-            addScore(100);
-            audio.boost();
-            input.vibrate([20, 20, 35]);
-            hud.showToast(r.label || 'NITRO BOOST', 'boost', 0.95);
+            addNitro(14); addScore(100);
+            audio.boost(); input.vibrate([20, 20, 35]);
+            hud.showToast(r.label || 'BOOST!', 'boost', 0.9);
             const rf = world.spline.getFrame(state.s);
             particles.burst(rf.pos.clone().addScaledVector(rf.right, state.x).addScaledVector(rf.up, state.y + 0.45), 18, '#f5c84b', 8, 4.5, 0.5);
           }
         }
       }
 
-      // Obstacle collisions, Nitro Smash, Jump-Over & Near-Miss bonuses!
       if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
       else {
         for (const obs of world.obstacles) {
           if (obs.smashed) continue;
           const ds = Math.abs(state.s - obs.s);
           const dx = Math.abs(state.x - obs.x);
-
-          // Near-miss reward when slicing tightly past an auto or truck!
           if (
             !obs.nearMissGiven &&
             (obs.type === 'auto' || obs.type === 'truck') &&
@@ -475,25 +473,16 @@ async function bootstrap(): Promise<void> {
             state.y < 1.2
           ) {
             obs.nearMissGiven = true;
-            addNitro(18);
-            addScore(150);
-            audio.nearMiss();
-            input.vibrate(18);
+            addNitro(18); addScore(150);
+            audio.nearMiss(); input.vibrate(18);
             hud.showToast('CLOSE CALL! +150', 'bonus', 0.78);
           }
-
-          if (ds > obs.halfL + 0.65) continue;
-          if (dx > obs.halfW + BIKE_HALF_WIDTH) continue;
+          if (ds > obs.halfL + 0.65 || dx > obs.halfW + BIKE_HALF_WIDTH) continue;
 
           if (state.y < obs.clearH - 0.16) {
-            // Active Nitro smashes cleanly through barricades, hay & pumpkins!
             if (isNitro && (obs.type === 'barricade' || obs.type === 'hay' || obs.type === 'pumpkin')) {
-              obs.smashed = true;
-              if (obs.mesh) obs.mesh.visible = false;
-              state.shakeTimer = 0.2;
-              addScore(120);
-              audio.smash();
-              input.vibrate([20, 15, 25]);
+              obs.smashed = true; if (obs.mesh) obs.mesh.visible = false;
+              state.shakeTimer = 0.2; addScore(120); audio.smash(); input.vibrate([20, 15, 25]);
               hud.showToast('SMASH! +120', 'boost', 0.7);
               const sf = world.spline.getFrame(obs.s);
               particles.burst(sf.pos.clone().addScaledVector(sf.right, obs.x).addScaledVector(sf.up, 0.9), 20, '#f5c84b', 10, 6, 0.55);
@@ -502,9 +491,7 @@ async function bootstrap(): Promise<void> {
               break;
             }
           } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'tractor' || obs.type === 'barricade')) {
-            obs.clearedGiven = true;
-            addNitro(16);
-            audio.bonus();
+            obs.clearedGiven = true; addNitro(16); audio.bonus();
             if (obs.type === 'truck') { addScore(300); hud.showToast('TRUCK CLEARED! +300', 'bonus', 1.15); }
             else if (obs.type === 'tractor') { addScore(250); hud.showToast('TRACTOR CLEARED! +250', 'bonus', 1.15); }
             else if (obs.type === 'auto') { addScore(180); hud.showToast('AUTO CLEARED! +180', 'bonus', 0.95); }
@@ -515,26 +502,20 @@ async function bootstrap(): Promise<void> {
 
       world.checkpoints.forEach((cp, idx) => {
         if (!cp.reached && state.s >= cp.s) {
-          cp.reached = true;
-          state.checkpointS = cp.s;
-          cp.bannerMat?.color.set('#1eb96d');
-          cp.bannerMat?.emissive.set('#14804a');
-          cp.flagMat?.color.set('#1eb96d');
-          cp.flagMat?.emissive.set('#14804a');
-          hud.markCheckpoint(idx);
-          audio.checkpoint();
-          input.vibrate(25);
+          cp.reached = true; state.checkpointS = cp.s;
+          cp.bannerMat?.color.set('#1eb96d'); cp.bannerMat?.emissive.set('#14804a');
+          cp.flagMat?.color.set('#1eb96d'); cp.flagMat?.emissive.set('#14804a');
+          hud.markCheckpoint(idx); audio.checkpoint(); input.vibrate(25);
         }
       });
 
-      const curBiomeIdx = getBiomeIndexAt(state.s);
-      if (curBiomeIdx !== state.lastBiomeIdx) {
-        state.lastBiomeIdx = curBiomeIdx;
-        const b = BIOMES[curBiomeIdx];
-        hud.showToast(`${b.label} · ${b.timeLabel}`, 'biome', 1.4);
+      const curSeg = world.getSegmentAt(state.s);
+      if (curSeg.id !== state.lastSegId) {
+        state.lastSegId = curSeg.id;
+        hud.showToast(`${curSeg.palette.label} · ${curSeg.palette.timeLabel}`, 'biome', 1.4);
       }
 
-      if (state.s >= TRACK_LENGTH) triggerFinish();
+      if (state.s >= world.trackLength) triggerFinish();
     } else if (state.mode === 'crashed') {
       state.crashTimer -= dt;
       state.crashFlash = Math.max(0, state.crashTimer / 0.72);
@@ -546,7 +527,7 @@ async function bootstrap(): Promise<void> {
       player.visual.rotation.z += dt * 5;
       if (state.crashTimer <= 0) respawnAtCheckpoint();
     } else if (state.mode === 'finished') {
-      state.s = Math.min(TOTAL_LENGTH - 12, state.s + state.speed * dt);
+      state.s = Math.min(world.totalLength - 12, state.s + state.speed * dt);
       state.speed *= Math.exp(-1.1 * dt);
       state.y = Math.max(0, state.y - dt * 10);
       player.visual.rotation.y += dt * 2.2;
@@ -562,30 +543,21 @@ async function bootstrap(): Promise<void> {
   handleResize();
   new ResizeObserver(handleResize).observe(shell);
   window.addEventListener('resize', handleResize);
-
   hud.hideLoading();
 
-  const camPos = new THREE.Vector3();
-  const camLook = new THREE.Vector3();
-  let camInit = false;
-  let lastTime = performance.now();
-  let accumulator = 0;
-  let elapsed = 0;
+  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+  let camInit = false, lastTime = performance.now(), accumulator = 0, elapsed = 0;
   const shadowTexelWorld = (48 * 2) / 2048;
 
   function loop(now: number): void {
     requestAnimationFrame(loop);
     const frameDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-    lastTime = now;
-    elapsed += frameDt;
+    lastTime = now; elapsed += frameDt;
 
     if (state.mode === 'playing') {
       const dragNorm = input.consumeDragNormalized();
       if (Math.abs(dragNorm) > 0) {
-        state.targetX = Math.max(
-          -PLAYER_LIMIT_X,
-          Math.min(PLAYER_LIMIT_X, state.targetX + dragNorm * 15.2)
-        );
+        state.targetX = Math.max(-PLAYER_LIMIT_X, Math.min(PLAYER_LIMIT_X, state.targetX + dragNorm * 15.2));
       }
     } else {
       input.consumeDragNormalized();
@@ -605,43 +577,26 @@ async function bootstrap(): Promise<void> {
 
     const boosting = state.boostTimer > 0 || state.nitroActive > 0;
     if (state.mode !== 'crashed' && state.mode !== 'finished') {
-      player.updatePose(
-        frameDt,
-        state.steerTilt,
-        state.vy,
-        state.speed,
-        state.squash,
-        state.invulnTimer,
-        state.mode === 'title',
-        elapsed,
-        boosting
-      );
+      player.updatePose(frameDt, state.steerTilt, state.vy, state.speed, state.squash, state.invulnTimer, state.mode === 'title', elapsed, boosting);
     }
 
     if (state.mode === 'playing') {
-      if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || state.s > 2090)) {
-        const rearP = pf.pos.clone()
-          .addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.3)
-          .addScaledVector(pf.fwd, -0.95)
-          .addScaledVector(pf.up, 0.18);
-        if (state.inWater) {
-          particles.spawn(rearP, { x: (Math.random() - 0.5) * 4.2, y: 3.0 + Math.random() * 4.0, z: (Math.random() - 0.5) * 3.0 }, '#8ce0f5', 0.42);
+      const curId = world.getSegmentAt(state.s).id;
+      if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || curId === 'snow' || curId === 'monsoon')) {
+        const rearP = pf.pos.clone().addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.3).addScaledVector(pf.fwd, -0.95).addScaledVector(pf.up, 0.18);
+        if (state.inWater || curId === 'monsoon') {
+          particles.spawn(rearP, { x: (Math.random() - 0.5) * 3.8, y: 2.2 + Math.random() * 2.8, z: (Math.random() - 0.5) * 2.4 }, '#9cd8f5', 0.36);
         } else if (boosting) {
-          particles.spawn(rearP, { x: (Math.random() - 0.5) * 2.8, y: 1.5 + Math.random() * 2.2, z: (Math.random() - 0.5) * 2.2 }, state.nitroActive > 0 ? '#7cf5ff' : '#f5c84b', 0.3);
-        } else if (state.s > 2090) {
+          particles.spawn(rearP, { x: (Math.random() - 0.5) * 2.6, y: 1.4 + Math.random() * 2.0, z: (Math.random() - 0.5) * 2.0 }, state.nitroActive > 0 ? '#7cf5ff' : '#f5c84b', 0.3);
+        } else if (curId === 'snow') {
           particles.spawn(rearP, { x: -state.vx * 0.24, y: 1.1 + Math.random() * 1.5, z: (Math.random() - 0.5) * 1.4 }, '#eef5fc', 0.36);
         }
       }
-
-      if (state.s > 2090) {
+      if (curId === 'snow') {
         state.trailTick += frameDt;
-        if (state.trailTick >= 0.03) {
-          state.trailTick = 0;
-          trail.push(pf, state.x, state.y, false);
-        }
+        if (state.trailTick >= 0.03) { state.trailTick = 0; trail.push(pf, state.x, state.y, false); }
       }
-
-      hud.updateStats(state.timer, (state.s / TRACK_LENGTH) * 100, state.speed, boosting, state.nitroCharge);
+      hud.updateStats(state.timer, (state.s / world.trackLength) * 100, state.speed, boosting, state.nitroCharge);
       hud.setScoreCombo(state.score, state.bottleCombo);
     }
 
@@ -657,43 +612,27 @@ async function bootstrap(): Promise<void> {
     pipeline.sunLight.position.set(snapX, snapY, snapZ).addScaledVector(sky.sunDirection, 64);
     pipeline.sunLight.target.updateMatrixWorld();
 
-    const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - BASE_SPEED) * 0.06;
+    const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - CRUISE_SPEED) * 0.06;
     const camHeight = state.mode === 'title' ? 2.75 : 3.35 + state.y * 0.34;
     const lookAhead = state.mode === 'title' ? 26 : 21 + state.speed * 0.16;
-    const fAhead = world.spline.getFrame(Math.min(TOTAL_LENGTH, state.s + lookAhead));
+    const fAhead = world.spline.getFrame(Math.min(world.totalLength, state.s + lookAhead));
 
-    const targetPos = pf.pos.clone()
-      .addScaledVector(pf.fwd, -backDist)
-      .addScaledVector(pf.right, state.x * 0.80)
-      .addScaledVector(pf.up, camHeight);
-    const targetLook = fAhead.pos.clone()
-      .addScaledVector(fAhead.right, state.x * 0.52)
-      .addScaledVector(fAhead.up, 1.5 + state.y * 0.24);
-
-    if (!camInit) {
-      camPos.copy(targetPos);
-      camLook.copy(targetLook);
-      camInit = true;
-    } else {
-      camPos.lerp(targetPos, 1 - Math.exp(-10.5 * frameDt));
-      camLook.lerp(targetLook, 1 - Math.exp(-12.5 * frameDt));
-    }
+    const targetPos = pf.pos.clone().addScaledVector(pf.fwd, -backDist).addScaledVector(pf.right, state.x * 0.80).addScaledVector(pf.up, camHeight);
+    const targetLook = fAhead.pos.clone().addScaledVector(fAhead.right, state.x * 0.52).addScaledVector(fAhead.up, 1.5 + state.y * 0.24);
+    if (!camInit) { camPos.copy(targetPos); camLook.copy(targetLook); camInit = true; }
+    else { camPos.lerp(targetPos, 1 - Math.exp(-10.5 * frameDt)); camLook.lerp(targetLook, 1 - Math.exp(-12.5 * frameDt)); }
 
     const shake = state.shakeTimer > 0 ? state.shakeTimer * 0.75 : 0;
     if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - frameDt);
     camera.position.copy(camPos);
-    if (shake > 0) {
-      camera.position.x += (Math.random() - 0.5) * shake;
-      camera.position.y += (Math.random() - 0.5) * shake;
-    }
+    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; }
     camera.lookAt(camLook);
 
-    const desiredRoll = -state.steerTilt * 0.055 + pf.bank * 0.3;
-    state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, desiredRoll, 1 - Math.exp(-9 * frameDt));
+    state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, -state.steerTilt * 0.055 + pf.bank * 0.3, 1 - Math.exp(-9 * frameDt));
     camera.rotateZ(state.smoothRoll);
 
     const targetFov = state.mode === 'playing'
-      ? 60 + Math.max(0, (state.speed - BASE_SPEED) * 0.72) + (state.nitroActive > 0 ? 7.5 : boosting ? 4.5 : 0)
+      ? 60 + Math.max(0, (state.speed - CRUISE_SPEED) * 0.55) + (state.nitroActive > 0 ? 6.5 : boosting ? 3.5 : 0)
       : 57;
     if (Math.abs(camera.fov - targetFov) > 0.04) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * frameDt));
@@ -703,40 +642,25 @@ async function bootstrap(): Promise<void> {
     sky.update(elapsed, camera.position);
     particles.update(frameDt, elapsed, pf.pos, pf.fwd);
 
-    const inBarn = Math.abs(state.s - BARN_PASS_S) < 9.5;
+    let inBarn = false;
+    for (let i = 0; i < world.barnRanges.length; i++) if (Math.abs(state.s - world.barnRanges[i].s) < 9.5) { inBarn = true; break; }
     audio.updateAmbience(state.speed, Math.abs(state.vx), state.mode === 'playing', state.y > 0.3, state.inWater, inBarn, boosting);
 
-    const boostAmt = boosting ? Math.min(1, Math.max(state.boostTimer, state.nitroActive) * 1.15) : 0;
-    const speedNorm = state.mode === 'playing' ? Math.min(1, Math.max(0, (state.speed - 20) / 30)) : 0;
+    const boostAmt = boosting ? Math.min(1, Math.max(state.boostTimer, state.nitroActive) * 1.1) : 0;
+    const speedNorm = state.mode === 'playing' ? Math.min(1, Math.max(0, (state.speed - 22) / 28)) : 0;
     pipeline.render(boostAmt, speedNorm, state.crashFlash);
   }
 
   (window as unknown as { __GAME__: unknown }).__GAME__ = {
     getState: () => ({
-      mode: state.mode,
-      biome: BIOMES[getBiomeIndexAt(state.s)].id,
-      s: Number(state.s.toFixed(2)),
-      x: Number(state.x.toFixed(2)),
-      y: Number(state.y.toFixed(2)),
-      speed: Number(state.speed.toFixed(2)),
-      bottles: state.bottles,
-      score: Math.floor(state.score),
-      combo: state.bottleCombo,
-      nitro: Math.round(state.nitroCharge),
-      livery: currentLivery,
-      timer: Number(state.timer.toFixed(2)),
-      quality,
-      crashCount: state.crashCount
+      level: levelId, mode: state.mode, biome: world.getSegmentAt(state.s).id,
+      s: Number(state.s.toFixed(2)), x: Number(state.x.toFixed(2)), y: Number(state.y.toFixed(2)),
+      speed: Number(state.speed.toFixed(2)), bottles: state.bottles,
+      score: Math.floor(state.score), combo: state.bottleCombo, nitro: Math.round(state.nitroCharge),
+      livery: currentLivery, timer: Number(state.timer.toFixed(2)), quality, crashCount: state.crashCount
     }),
     start: () => startGame(false),
-    restart: () => startGame(false),
-    jumpTo: (s: number) => {
-      state.s = Math.max(6, Math.min(TRACK_LENGTH - 20, s));
-      state.checkpointS = state.s;
-      state.lastBiomeIdx = getBiomeIndexAt(state.s);
-      camInit = false;
-      applyAtmosphere(state.s);
-    }
+    restart: () => startGame(false)
   };
 
   requestAnimationFrame(loop);
