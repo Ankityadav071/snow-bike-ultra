@@ -68,6 +68,7 @@ export interface RenderPipeline {
   bloomPass: UnrealBloomPass;
   gradePass: ShaderPass;
   sunLight: THREE.DirectionalLight;
+  hemiLight: THREE.HemisphereLight;
   setQuality(preset: QualityPreset): void;
   resize(width: number, height: number): void;
   render(boostAmount: number, speedNorm: number, crashFlash: number): void;
@@ -160,6 +161,7 @@ export function createRenderPipeline(
     bloomPass,
     gradePass,
     sunLight,
+    hemiLight: hemi,
     setQuality: applyQuality,
     resize(width: number, height: number) {
       const w = Math.max(2, Math.round(width));

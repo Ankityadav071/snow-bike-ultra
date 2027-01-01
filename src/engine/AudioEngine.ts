@@ -136,6 +136,16 @@ export class AudioEngine {
     this.tone(160, 34, 0.36, 'sawtooth', 0.18);
     this.tone(95, 28, 0.3, 'square', 0.08);
   }
+  public bottle(combo = 1): void {
+    const pitch = Math.min(1.6, 1 + (combo - 1) * 0.08);
+    // Crisp glass clink + sparkling chime!
+    this.tone(1180 * pitch, 1760 * pitch, 0.09, 'sine', 0.11);
+    setTimeout(() => this.tone(2240 * pitch, 1980 * pitch, 0.12, 'triangle', 0.06), 30);
+  }
+  public horn(): void {
+    this.tone(415, 415, 0.18, 'sawtooth', 0.08);
+    this.tone(520, 520, 0.18, 'sawtooth', 0.07);
+  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);

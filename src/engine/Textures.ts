@@ -25,6 +25,22 @@ export interface PBRTextureSet {
   finishCheck: THREE.Texture;
   spruceBranch: THREE.Texture;
   particlePuff: THREE.Texture;
+  // 5-Biome Indian Journey textures
+  delhiAsphaltAlbedo: THREE.Texture;
+  delhiAsphaltNormal: THREE.Texture;
+  farmRoadAlbedo: THREE.Texture;
+  farmRoadNormal: THREE.Texture;
+  templeStoneAlbedo: THREE.Texture;
+  templeStoneNormal: THREE.Texture;
+  mountainRoadAlbedo: THREE.Texture;
+  mountainRoadNormal: THREE.Texture;
+  delhiFacadeOchre: THREE.Texture;
+  delhiFacadeTerracotta: THREE.Texture;
+  delhiFacadeTeal: THREE.Texture;
+  delhiFacadeNormal: THREE.Texture;
+  neemLeaf: THREE.Texture;
+  marigold: THREE.Texture;
+  highwaySign: THREE.Texture;
 }
 
 function loadTex(
@@ -82,7 +98,22 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     siloNormal,
     finishCheck,
     spruceBranch,
-    particlePuff
+    particlePuff,
+    delhiAsphaltAlbedo,
+    delhiAsphaltNormal,
+    farmRoadAlbedo,
+    farmRoadNormal,
+    templeStoneAlbedo,
+    templeStoneNormal,
+    mountainRoadAlbedo,
+    mountainRoadNormal,
+    delhiFacadeOchre,
+    delhiFacadeTerracotta,
+    delhiFacadeTeal,
+    delhiFacadeNormal,
+    neemLeaf,
+    marigold,
+    highwaySign
   ] = await Promise.all([
     loadTex(loader, 'snow_albedo.png', true, aniso, 2, 74),
     loadTex(loader, 'snow_normal.png', false, aniso, 2, 74),
@@ -107,11 +138,30 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     loadTex(loader, 'silo_metal_normal.png', false, aniso, 2, 2),
     loadTex(loader, 'finish_check_albedo.png', true, aniso, 1, 1),
     loadTex(loader, 'spruce_branch_rgba.png', true, aniso, 1, 1, true),
-    loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true)
+    loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true),
+    // Journey biome textures
+    loadTex(loader, 'journey/delhi_asphalt_albedo.png', true, aniso, 1, 18, true),
+    loadTex(loader, 'journey/delhi_asphalt_normal.png', false, aniso, 1, 18, true),
+    loadTex(loader, 'journey/farm_road_albedo.png', true, aniso, 1, 18, true),
+    loadTex(loader, 'journey/farm_road_normal.png', false, aniso, 1, 18, true),
+    loadTex(loader, 'journey/temple_stone_albedo.png', true, aniso, 2, 16),
+    loadTex(loader, 'journey/temple_stone_normal.png', false, aniso, 2, 16),
+    loadTex(loader, 'journey/mountain_road_albedo.png', true, aniso, 1, 18, true),
+    loadTex(loader, 'journey/mountain_road_normal.png', false, aniso, 1, 18, true),
+    loadTex(loader, 'journey/delhi_facade_ochre.png', true, aniso, 1, 1),
+    loadTex(loader, 'journey/delhi_facade_terracotta.png', true, aniso, 1, 1),
+    loadTex(loader, 'journey/delhi_facade_teal.png', true, aniso, 1, 1),
+    loadTex(loader, 'journey/delhi_facade_normal.png', false, aniso, 1, 1),
+    loadTex(loader, 'journey/neem_leaf_rgba.png', true, aniso, 1, 1, true),
+    loadTex(loader, 'journey/marigold_rgba.png', true, aniso, 1, 1),
+    loadTex(loader, 'journey/highway_sign.png', true, aniso, 1, 1, true)
   ]);
 
   spruceBranch.wrapT = THREE.ClampToEdgeWrapping;
   particlePuff.wrapT = THREE.ClampToEdgeWrapping;
+  neemLeaf.wrapT = THREE.ClampToEdgeWrapping;
+  marigold.wrapT = THREE.ClampToEdgeWrapping;
+  highwaySign.wrapT = THREE.ClampToEdgeWrapping;
 
   return {
     snowAlbedo,
@@ -137,6 +187,21 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     siloNormal,
     finishCheck,
     spruceBranch,
-    particlePuff
+    particlePuff,
+    delhiAsphaltAlbedo,
+    delhiAsphaltNormal,
+    farmRoadAlbedo,
+    farmRoadNormal,
+    templeStoneAlbedo,
+    templeStoneNormal,
+    mountainRoadAlbedo,
+    mountainRoadNormal,
+    delhiFacadeOchre,
+    delhiFacadeTerracotta,
+    delhiFacadeTeal,
+    delhiFacadeNormal,
+    neemLeaf,
+    marigold,
+    highwaySign
   };
 }

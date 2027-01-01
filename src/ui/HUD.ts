@@ -9,6 +9,9 @@ export interface HUDCallbacks {
 
 export class HUD {
   private readonly timerEl: HTMLElement;
+  private readonly bottleEl: HTMLElement;
+  private readonly bottlePill: HTMLElement;
+  private readonly biomeEl: HTMLElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
   private readonly cpTicks: HTMLElement[];
@@ -21,7 +24,7 @@ export class HUD {
   private readonly finishTime: HTMLElement;
   private readonly newBest: HTMLElement;
   private readonly statBest: HTMLElement;
-  private readonly statBoosts: HTMLElement;
+  private readonly statBottles: HTMLElement;
   private readonly statCrashes: HTMLElement;
   private readonly btnQuality: HTMLButtonElement;
   private readonly soundOnIcon: SVGElement;
@@ -31,7 +34,8 @@ export class HUD {
 
   constructor(
     root: HTMLElement,
-    levelName: string,
+    badgeLabel: string,
+    titleHtml: string,
     subtitle: string,
     trackLength: number,
     checkpointPositions: number[],
@@ -41,7 +45,10 @@ export class HUD {
     root.innerHTML = `
       <div class="hud-top">
         <div class="hud-row">
-          <div class="glass-pill"><small>TIME</small><span id="ui-timer">00.00</span></div>
+          <div class="hud-left">
+            <div class="glass-pill"><small>T</small><span id="ui-timer">00.0</span></div>
+            <div class="glass-pill bottle-pill" id="ui-bottle-pill"><span class="b-icon">🍾</span><span id="ui-bottles">0</span></div>
+          </div>
           <div class="hud-actions">
             <button class="chip-btn ${initialQuality === 'ultra' ? 'ultra' : ''}" id="btn-quality" title="Graphics Quality">${initialQuality.toUpperCase()}</button>
             <button class="chip-btn" id="btn-mute" title="Toggle Sound" aria-label="Toggle Sound">
@@ -66,6 +73,9 @@ export class HUD {
             .join('')}
           <div class="progress-dot" id="ui-prog-dot"></div>
         </div>
+        <div class="biome-row">
+          <span class="biome-pill" id="ui-biome">DELHI • MORNING</span>
+        </div>
       </div>
 
       <div class="toast" id="ui-toast">BOOST</div>
@@ -77,42 +87,45 @@ export class HUD {
 
       <div class="overlay" id="ui-start">
         <div class="title-block">
-          <div class="badge">Level 1 · ${levelName}</div>
-          <h1 class="title">SNOW BIKE<br/>ULTRA</h1>
+          <div class="badge">${badgeLabel}</div>
+          <h1 class="title">${titleHtml}</h1>
           <p class="subtitle">${subtitle}</p>
         </div>
         <div class="cta-stack">
           <div class="swipe-hint">
             <div class="swipe-track"><div class="swipe-knob"></div></div>
-            <span>Swipe / Drag to Steer</span>
+            <span>Drag Steer · Swipe ↑ Jump</span>
           </div>
-          <button class="btn-primary" id="btn-play">PLAY</button>
+          <button class="btn-primary" id="btn-play">RIDE NOW</button>
           <div class="best-pill" id="ui-start-best" style="display:none">BEST: --</div>
         </div>
       </div>
 
       <div class="overlay hidden" id="ui-finish">
         <div class="finish-card">
-          <div class="badge">Run Complete</div>
-          <h2>FINISH</h2>
+          <div class="badge">Journey Complete</div>
+          <h2>HIMALAYA!</h2>
           <div class="finish-time" id="ui-fin-time">00.00s</div>
           <div class="new-best" id="ui-new-best" style="display:none">New Best Time</div>
           <div class="stats-grid">
             <div class="stat-box"><strong id="ui-stat-best">--</strong><span>Best</span></div>
-            <div class="stat-box"><strong id="ui-stat-boosts">0</strong><span>Boosts</span></div>
+            <div class="stat-box"><strong id="ui-stat-bottles">0</strong><span>🍾 Bottles</span></div>
             <div class="stat-box"><strong id="ui-stat-crashes">0</strong><span>Crashes</span></div>
           </div>
-          <button class="btn-primary" id="btn-again" style="width:100%">RACE AGAIN</button>
+          <button class="btn-primary" id="btn-again" style="width:100%">RIDE AGAIN</button>
         </div>
       </div>
 
       <div class="loading-screen" id="ui-loading">
         <div class="spinner"></div>
-        <div>Loading PBR World…</div>
+        <div>Loading Journey World…</div>
       </div>
     `;
 
     this.timerEl = root.querySelector('#ui-timer')!;
+    this.bottleEl = root.querySelector('#ui-bottles')!;
+    this.bottlePill = root.querySelector('#ui-bottle-pill')!;
+    this.biomeEl = root.querySelector('#ui-biome')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
     this.cpTicks = checkpointPositions.map((_, i) => root.querySelector(`#ui-cp-${i}`)!);
@@ -125,7 +138,7 @@ export class HUD {
     this.finishTime = root.querySelector('#ui-fin-time')!;
     this.newBest = root.querySelector('#ui-new-best')!;
     this.statBest = root.querySelector('#ui-stat-best')!;
-    this.statBoosts = root.querySelector('#ui-stat-boosts')!;
+    this.statBottles = root.querySelector('#ui-stat-bottles')!;
     this.statCrashes = root.querySelector('#ui-stat-crashes')!;
     this.btnQuality = root.querySelector('#btn-quality')!;
     this.soundOnIcon = root.querySelector('#ic-on')!;
@@ -160,7 +173,23 @@ export class HUD {
     }
   }
 
-  public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water', duration = 1.0): void {
+  public setBiome(label: string, timeLabel: string): void {
+    const next = `${label} • ${timeLabel}`;
+    if (this.biomeEl.textContent !== next) {
+      this.biomeEl.textContent = next;
+    }
+  }
+
+  public setBottles(count: number, pop = false): void {
+    this.bottleEl.textContent = String(count);
+    if (pop) {
+      this.bottlePill.classList.remove('pop');
+      void this.bottlePill.offsetWidth;
+      this.bottlePill.classList.add('pop');
+    }
+  }
+
+  public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water' | 'biome', duration = 1.0): void {
     this.toastEl.textContent = msg;
     this.toastEl.className = `toast show ${kind}`;
     this.toastTimer = duration;
@@ -180,7 +209,8 @@ export class HUD {
   }
 
   public resetProgress(): void {
-    this.timerEl.textContent = '00.00';
+    this.timerEl.textContent = '00.0';
+    this.bottleEl.textContent = '0';
     this.progressFill.style.width = '0%';
     this.progressDot.style.left = '0%';
     this.cpTicks.forEach((el) => el.classList.remove('reached'));
@@ -191,7 +221,7 @@ export class HUD {
   }
 
   public updateStats(timer: number, progressPct: number, speedMps: number, boosting: boolean): void {
-    this.timerEl.textContent = timer.toFixed(2).padStart(5, '0');
+    this.timerEl.textContent = timer.toFixed(1).padStart(4, '0');
     const p = Math.max(0, Math.min(100, progressPct));
     this.progressFill.style.width = `${p}%`;
     this.progressDot.style.left = `${p}%`;
@@ -199,10 +229,10 @@ export class HUD {
     this.speedGauge.classList.toggle('boosting', boosting);
   }
 
-  public showFinish(time: number, best: number, isNewBest: boolean, boosts: number, crashes: number): void {
+  public showFinish(time: number, best: number, isNewBest: boolean, bottles: number, crashes: number): void {
     this.finishTime.textContent = `${time.toFixed(2)}s`;
     this.statBest.textContent = `${best.toFixed(2)}s`;
-    this.statBoosts.textContent = String(boosts);
+    this.statBottles.textContent = String(bottles);
     this.statCrashes.textContent = String(crashes);
     this.newBest.style.display = isNewBest ? 'inline-block' : 'none';
     this.setBestTime(best);

@@ -5,7 +5,10 @@ export class InputManager {
   public hapticsEnabled = true;
 
   private lastX = 0;
+  private startY = 0;
   private pendingDeltaX = 0;
+  private jumpQueued = false;
+  private swipeJumpSent = false;
   private readonly shell: HTMLElement;
   private readonly onFirstGesture: () => void;
   private readonly onRestartKey: () => void;
@@ -36,6 +39,8 @@ export class InputManager {
     this.onFirstGesture();
     this.dragActive = true;
     this.lastX = e.clientX;
+    this.startY = e.clientY;
+    this.swipeJumpSent = false;
     this.pendingDeltaX = 0;
   };
 
@@ -43,24 +48,40 @@ export class InputManager {
     if (!this.dragActive) return;
     this.pendingDeltaX += e.clientX - this.lastX;
     this.lastX = e.clientX;
+    if (!this.swipeJumpSent && this.startY - e.clientY > 42) {
+      this.jumpQueued = true;
+      this.swipeJumpSent = true;
+    }
   };
 
   private handleUp = (): void => {
     this.dragActive = false;
     this.pendingDeltaX = 0;
+    this.swipeJumpSent = false;
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') this.right = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+      this.jumpQueued = true;
+      this.onStartKey();
+    }
     if (e.code === 'KeyR') this.onRestartKey();
-    if (e.code === 'Space' || e.code === 'Enter') this.onStartKey();
+    if (e.code === 'Enter') this.onStartKey();
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') this.right = false;
   };
+
+  public consumeJump(): boolean {
+    if (this.jumpQueued) { this.jumpQueued = false; return true; }
+    return false;
+  }
+
+  public queueJump(): void { this.jumpQueued = true; }
 
   public consumeDragNormalized(): number {
     const dx = this.pendingDeltaX;
