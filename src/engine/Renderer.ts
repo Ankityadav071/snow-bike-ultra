@@ -45,18 +45,16 @@ const CinematicGradeShader = {
       float b = texture2D(tDiffuse, vUv - offset).b;
       vec3 col = vec3(r, g, b);
 
-      // Crisp filmic contrast, rich vibrance & warm/cool golden-hour split toning
+      // Crisp filmic contrast + subtle warm/cool alpine split toning
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(vec3(luma), col, 1.18 + uBoost * 0.14);
-      vec3 shadowTint = vec3(0.92, 0.96, 1.06);
-      vec3 highlightTint = vec3(1.07, 1.01, 0.92);
-      col *= mix(shadowTint, highlightTint, smoothstep(0.18, 0.80, luma));
-      col = pow(max(col, 0.0), vec3(1.04));
+      vec3 shadowTint = vec3(0.95, 0.99, 1.05);
+      vec3 highlightTint = vec3(1.04, 1.01, 0.95);
+      col *= mix(shadowTint, highlightTint, smoothstep(0.22, 0.82, luma));
 
-      // Gentle boost warm energy rim & subtle high-speed edge framing
-      float vig = smoothstep(0.48, 0.96, dist);
-      col *= 1.0 - vig * (0.22 + uSpeed * 0.08);
-      col += vec3(1.0, 0.68, 0.16) * vig * uBoost * 0.24;
+      // Gentle boost warm energy rim
+      float vig = smoothstep(0.45, 0.96, dist);
+      col *= 1.0 - vig * 0.24;
+      col += vec3(1.0, 0.72, 0.18) * vig * uBoost * 0.22;
       col = mix(col, vec3(0.92, 0.18, 0.18), vig * uCrash * 0.62);
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);

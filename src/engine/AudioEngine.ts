@@ -136,61 +136,6 @@ export class AudioEngine {
     this.tone(160, 34, 0.36, 'sawtooth', 0.18);
     this.tone(95, 28, 0.3, 'square', 0.08);
   }
-  public trainHorn(): void {
-    if (!this.ctx || this.muted) return;
-    // Iconic Indian Railways twin-tone brassy air horn (slightly detuned F3 + A3 chord)
-    const t = this.ctx.currentTime;
-    [174.6, 220.0, 349.2].forEach((freq, idx) => {
-      const osc = this.ctx!.createOscillator();
-      const gain = this.ctx!.createGain();
-      const filter = this.ctx!.createBiquadFilter();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq, t);
-      filter.type = 'lowpass';
-      filter.frequency.value = 920;
-      const vol = idx === 2 ? 0.035 : 0.055;
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(vol, t + 0.08);
-      gain.gain.setValueAtTime(vol, t + 0.55);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.92);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx!.destination);
-      osc.start(t);
-      osc.stop(t + 0.95);
-    });
-  }
-  public trainPass(): void {
-    if (!this.ctx || this.muted || !this.noiseBuf) return;
-    const t = this.ctx.currentTime;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(520, t);
-    filter.frequency.exponentialRampToValueAtTime(190, t + 0.45);
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.14, t + 0.12);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    src.start(t);
-    src.stop(t + 0.52);
-  }
-  public coin(combo = 1): void {
-    const pitch = Math.min(1.5, 1 + (combo - 1) * 0.08);
-    this.tone(987.77 * pitch, 1318.5 * pitch, 0.11, 'sine', 0.085);
-  }
-  public nearMiss(): void {
-    this.trainPass();
-    this.tone(660, 1046.5, 0.14, 'triangle', 0.11);
-  }
-  public magnet(): void {
-    this.tone(440, 880, 0.14, 'sine', 0.11);
-    setTimeout(() => this.tone(660, 1320, 0.18, 'triangle', 0.12), 75);
-  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);
