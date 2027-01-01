@@ -240,6 +240,67 @@ export class AudioEngine {
       this.brassHonk(392, 494, 0.15, 0.14, 0.105);
     }
   }
+  public powerup(): void {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      setTimeout(() => this.tone(freq, freq * 1.12, 0.14, 'triangle', 0.11), i * 48);
+    });
+  }
+  public shieldBreak(): void {
+    this.tone(980, 320, 0.28, 'sine', 0.14);
+    this.tone(1480, 440, 0.22, 'triangle', 0.09);
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2800, t);
+    filter.frequency.exponentialRampToValueAtTime(650, t + 0.34);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + 0.38);
+  }
+  public thunder(): void {
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    // Sharp initial crack + deep rolling monsoon rumble
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuf;
+    const cf = this.ctx.createBiquadFilter();
+    cf.type = 'bandpass';
+    cf.frequency.setValueAtTime(860, t);
+    cf.frequency.exponentialRampToValueAtTime(160, t + 0.26);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.001, t);
+    cg.gain.linearRampToValueAtTime(0.13, t + 0.02);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    crack.connect(cf);
+    cf.connect(cg);
+    cg.connect(this.ctx.destination);
+    crack.start(t);
+    crack.stop(t + 0.46);
+
+    const rumble = this.ctx.createBufferSource();
+    rumble.buffer = this.noiseBuf;
+    const rf = this.ctx.createBiquadFilter();
+    rf.type = 'lowpass';
+    rf.frequency.setValueAtTime(220, t + 0.08);
+    rf.frequency.exponentialRampToValueAtTime(68, t + 1.9);
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.001, t + 0.04);
+    rg.gain.linearRampToValueAtTime(0.18, t + 0.28);
+    rg.gain.exponentialRampToValueAtTime(0.001, t + 2.0);
+    rumble.connect(rf);
+    rf.connect(rg);
+    rg.connect(this.ctx.destination);
+    rumble.start(t + 0.04);
+    rumble.stop(t + 2.05);
+  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);

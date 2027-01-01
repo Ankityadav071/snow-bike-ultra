@@ -31,8 +31,14 @@ export class PlayerRig {
   private readonly frontRadius = 0.42;
   private readonly flameCones: THREE.Mesh[] = [];
   private readonly headlightBeam: THREE.Mesh;
+  private readonly headlightLight: THREE.PointLight;
   private readonly tailRoadGlow: THREE.Mesh;
   private readonly hornRing: THREE.Mesh;
+  private readonly shieldGroup: THREE.Group;
+  private readonly shieldShell: THREE.Mesh;
+  private readonly shieldWire: THREE.Mesh;
+  private readonly magnetRing: THREE.Mesh;
+  private readonly magnetRingOuter: THREE.Mesh;
   private hornRingLife = 0;
 
   private readonly matBody: THREE.MeshPhysicalMaterial;
@@ -57,7 +63,7 @@ export class PlayerRig {
     this.matAccent = new THREE.MeshPhysicalMaterial({ color: def.accent, roughness: 0.28, metalness: 0.24, clearcoat: 0.8 });
     this.matHelmet = new THREE.MeshPhysicalMaterial({ color: def.helmet, roughness: 0.14, metalness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.8 });
     const matVisor = new THREE.MeshPhysicalMaterial({ color: '#123e73', roughness: 0.05, metalness: 0.9, clearcoat: 1.0, envMapIntensity: 2.2 });
-    const matTaillight = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.9, 0.36, 0.26) });
+    const matTaillight = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.05, 0.3, 0.22) });
     const matHeadlight = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 2.5, 1.9) });
     this.matFlame = new THREE.MeshBasicMaterial({ color: new THREE.Color(...def.flameA), transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
 
@@ -213,6 +219,45 @@ export class PlayerRig {
     this.hornRing.visible = false;
     this.root.add(this.hornRing);
 
+    // Real dynamic headlight illumination for dusk/night/monsoon (bounces off nearby vehicles & road props!)
+    this.headlightLight = new THREE.PointLight('#ffdca0', 0, 26, 1.85);
+    this.headlightLight.position.set(0, 1.35, -2.0);
+    this.root.add(this.headlightLight);
+
+    // Translucent Shield Armor bubble (absorbs 1 crash)
+    this.shieldGroup = new THREE.Group();
+    this.shieldGroup.position.set(0, 1.05, 0.05);
+    this.shieldGroup.visible = false;
+    this.shieldShell = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.42, 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.45, 2.2), transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.shieldWire = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.46, 1),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.65, 2.1, 2.6), wireframe: true, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.shieldGroup.add(this.shieldShell, this.shieldWire);
+    this.root.add(this.shieldGroup);
+
+    // Pulsing Bottle Magnet aura rings around bike base
+    this.magnetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.16, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.55, 0.9), transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.magnetRing.rotation.x = -Math.PI / 2;
+    this.magnetRing.position.set(0, 0.18, 0.0);
+    this.magnetRing.visible = false;
+    this.root.add(this.magnetRing);
+
+    this.magnetRingOuter = new THREE.Mesh(
+      new THREE.RingGeometry(1.42, 1.56, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.8, 2.4), transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.magnetRingOuter.rotation.x = -Math.PI / 2;
+    this.magnetRingOuter.position.set(0, 0.2, 0.0);
+    this.magnetRingOuter.visible = false;
+    this.root.add(this.magnetRingOuter);
+
     const screen = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.34, 12, 1, true, -0.85, 1.7), matVisor);
     screen.position.set(0, 0.25, -0.16); screen.rotation.x = -0.5; screen.rotation.y = Math.PI; this.frontFork.add(screen);
     const barCurve = new THREE.CatmullRomCurve3([
@@ -281,13 +326,40 @@ export class PlayerRig {
   }
 
   public setHeadlightStrength(alpha01: number): void {
-    (this.headlightBeam.material as THREE.MeshBasicMaterial).opacity = Math.max(0, Math.min(0.4, alpha01 * 0.38));
-    (this.tailRoadGlow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.08, Math.min(0.45, 0.1 + alpha01 * 0.34));
+    const a = Math.max(0, Math.min(1, alpha01));
+    (this.headlightBeam.material as THREE.MeshBasicMaterial).opacity = Math.min(0.42, a * 0.4);
+    (this.tailRoadGlow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.08, Math.min(0.48, 0.1 + a * 0.36));
+    // Real dynamic point light bouncing off nearby autos, rocks, cones & snow walls!
+    this.headlightLight.intensity = a < 0.05 ? 0 : a * 11;
+  }
+
+  public setShieldVisible(active: boolean, elapsed: number): void {
+    this.shieldGroup.visible = active;
+    if (active) {
+      this.shieldWire.rotation.y = elapsed * 1.1;
+      this.shieldWire.rotation.x = Math.sin(elapsed * 1.4) * 0.25;
+      const pulse = 1.0 + Math.sin(elapsed * 5.2) * 0.035;
+      this.shieldGroup.scale.setScalar(pulse);
+      (this.shieldShell.material as THREE.MeshBasicMaterial).opacity = 0.11 + Math.sin(elapsed * 4.0) * 0.04;
+    }
+  }
+
+  public setMagnetVisible(active: boolean, elapsed: number): void {
+    this.magnetRing.visible = active;
+    this.magnetRingOuter.visible = active;
+    if (active) {
+      const p1 = (elapsed * 1.8) % 1;
+      const p2 = (elapsed * 1.8 + 0.5) % 1;
+      this.magnetRing.scale.setScalar(0.8 + p1 * 1.35);
+      (this.magnetRing.material as THREE.MeshBasicMaterial).opacity = (1 - p1) * 0.65;
+      this.magnetRingOuter.scale.setScalar(0.8 + p2 * 1.65);
+      (this.magnetRingOuter.material as THREE.MeshBasicMaterial).opacity = (1 - p2) * 0.52;
+    }
   }
 
   public updatePose(
     dt: number, steerTilt: number, vy: number, speed: number, squash: number,
-    invulnTimer: number, idle: boolean, elapsed: number, boosting = false
+    invulnTimer: number, idle: boolean, elapsed: number, boosting = false, airHeight = 0
   ): void {
     this.wheelAngle += (speed / this.rearRadius) * dt;
     this.rearWheel.rotation.x = -this.wheelAngle;
@@ -300,15 +372,20 @@ export class PlayerRig {
     this.visual.visible = invulnTimer > 0 ? Math.floor(invulnTimer * 16) % 2 === 0 : true;
     this.bikeBody.position.y = idle ? Math.sin(elapsed * 14) * 0.008 : 0;
 
-    this.visual.rotation.z = THREE.MathUtils.lerp(this.visual.rotation.z, -steerTilt * 0.44, k);
-    this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, -steerTilt * 0.15, k);
-    const targetPitch = Math.max(-0.22, Math.min(0.36, vy * 0.025 + (boosting ? 0.095 : 0)));
+    // Heroic moto mid-air whip/tail-out style when soaring over trucks & autos!
+    const airWhip = airHeight > 1.35 ? Math.min(1, (airHeight - 1.35) / 2.2) : 0;
+    const whipYaw = airWhip * Math.sin(elapsed * 4.2 + steerTilt * 1.5) * 0.22;
+    const whipRoll = airWhip * (steerTilt * 0.22 + 0.16 * Math.sin(elapsed * 4.2));
+
+    this.visual.rotation.z = THREE.MathUtils.lerp(this.visual.rotation.z, -steerTilt * 0.44 + whipRoll, k);
+    this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, -steerTilt * 0.15 + whipYaw, k);
+    const targetPitch = Math.max(-0.26, Math.min(0.42, vy * 0.026 + (boosting ? 0.095 : 0) + airWhip * 0.12));
     this.visual.rotation.x = THREE.MathUtils.lerp(this.visual.rotation.x, targetPitch, 1 - Math.exp(-10 * dt));
 
-    const targetTuck = boosting ? 0.32 : 0;
+    const targetTuck = boosting || airWhip > 0.3 ? 0.32 : 0;
     this.riderGroup.rotation.x = THREE.MathUtils.lerp(this.riderGroup.rotation.x, targetTuck, k);
-    this.riderGroup.position.y = THREE.MathUtils.lerp(this.riderGroup.position.y, boosting ? 0.92 : 1.0, k);
-    this.riderGroup.rotation.z = THREE.MathUtils.lerp(this.riderGroup.rotation.z, -steerTilt * 0.24, k);
+    this.riderGroup.position.y = THREE.MathUtils.lerp(this.riderGroup.position.y, boosting || airWhip > 0.3 ? 0.92 : 1.0, k);
+    this.riderGroup.rotation.z = THREE.MathUtils.lerp(this.riderGroup.rotation.z, -steerTilt * 0.24 - whipRoll * 0.45, k);
 
     for (let i = 0; i < this.flameCones.length; i++) {
       const f = this.flameCones[i];

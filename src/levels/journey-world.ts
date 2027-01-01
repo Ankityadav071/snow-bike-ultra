@@ -157,7 +157,7 @@ export interface JourneyObstacle {
   halfW: number;
   halfL: number;
   clearH: number;
-  type: 'auto' | 'truck' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
+  type: 'auto' | 'truck' | 'scooter' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
   clearedGiven?: boolean;
   nearMissGiven?: boolean;
   smashed?: boolean;
@@ -172,6 +172,20 @@ export interface JourneyObstacle {
 }
 
 export interface JourneyBottle {
+  s: number;
+  x: number;
+  y: number;
+  collected: boolean;
+  mesh: THREE.Object3D;
+  basePos: THREE.Vector3;
+  origPos: THREE.Vector3;
+  origS: number;
+  origX: number;
+  phase: number;
+}
+
+export interface JourneyPowerUp {
+  type: 'magnet' | 'shield';
   s: number;
   x: number;
   y: number;
@@ -203,6 +217,7 @@ export interface JourneyWorld {
   ramps: JourneyRamp[];
   obstacles: JourneyObstacle[];
   bottles: JourneyBottle[];
+  powerups: JourneyPowerUp[];
   checkpoints: JourneyCheckpoint[];
   riverRanges: { start: number; end: number }[];
   barnRanges: { s: number }[];
@@ -555,6 +570,194 @@ function createBarricade(matYellow: THREE.MeshStandardMaterial, matDark: THREE.M
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), matReflect);
     beacon.position.set(rx, 1.15, 0); g.add(beacon);
   });
+  return g;
+}
+
+/**
+ * Glowing Red-Silver Horseshoe Bottle Magnet power-up
+ */
+function createMagnetMeshRefs() {
+  const matRed = new THREE.MeshPhysicalMaterial({ color: '#e62e4d', emissive: '#a8122f', emissiveIntensity: 0.65, roughness: 0.2, metalness: 0.4, clearcoat: 1.0 });
+  const matTip = new THREE.MeshStandardMaterial({ color: '#eef4fa', emissive: '#78d8ff', emissiveIntensity: 0.55, roughness: 0.16, metalness: 0.92 });
+  const matRing = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.55, 1.1), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const gCanvas = document.createElement('canvas'); gCanvas.width = 64; gCanvas.height = 64;
+  const gCtx = gCanvas.getContext('2d')!;
+  const rg = gCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  rg.addColorStop(0.0, 'rgba(255, 92, 168, 0.8)'); rg.addColorStop(0.45, 'rgba(80, 210, 255, 0.32)'); rg.addColorStop(1.0, 'rgba(0,0,0,0)');
+  gCtx.fillStyle = rg; gCtx.fillRect(0, 0, 64, 64);
+  const matGlow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gCanvas), transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
+  const archGeo = new THREE.TorusGeometry(0.42, 0.135, 10, 20, Math.PI);
+  const legGeo = new THREE.CylinderGeometry(0.135, 0.135, 0.34, 10);
+  const tipGeo = new THREE.CylinderGeometry(0.142, 0.142, 0.22, 10);
+  const haloGeo = new THREE.PlaneGeometry(2.1, 2.1);
+  const ringGeo = new THREE.TorusGeometry(0.76, 0.032, 8, 28);
+  return () => {
+    const g = new THREE.Group();
+    const u = new THREE.Group();
+    const arch = new THREE.Mesh(archGeo, matRed); arch.position.y = 0.06; u.add(arch);
+    [-0.42, 0.42].forEach((lx) => {
+      const leg = new THREE.Mesh(legGeo, matRed); leg.position.set(lx, -0.1, 0); u.add(leg);
+      const tip = new THREE.Mesh(tipGeo, matTip); tip.position.set(lx, -0.36, 0); u.add(tip);
+    });
+    u.rotation.set(0.14, 0, Math.PI * 0.14);
+    g.add(u);
+    const ring = new THREE.Mesh(ringGeo, matRing); g.add(ring);
+    const halo = new THREE.Mesh(haloGeo, matGlow); halo.rotation.x = -Math.PI / 2; halo.position.y = -0.78; g.add(halo);
+    g.scale.setScalar(1.18);
+    return g;
+  };
+}
+
+/**
+ * Glowing Cyan-Gold Shield Armor power-up
+ */
+function createShieldMeshRefs() {
+  const matCore = new THREE.MeshPhysicalMaterial({ color: '#1fb6ff', emissive: '#0c7ad6', emissiveIntensity: 0.72, roughness: 0.12, metalness: 0.38, clearcoat: 1.0 });
+  const matRim = new THREE.MeshStandardMaterial({ color: '#ffd24d', emissive: '#e09a12', emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.92 });
+  const matBubble = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.85, 2.4), wireframe: true, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false });
+  const sShape = new THREE.Shape();
+  sShape.moveTo(0, 0.58);
+  sShape.quadraticCurveTo(0.48, 0.52, 0.52, 0.22);
+  sShape.quadraticCurveTo(0.48, -0.28, 0, -0.62);
+  sShape.quadraticCurveTo(-0.48, -0.28, -0.52, 0.22);
+  sShape.quadraticCurveTo(-0.48, 0.52, 0, 0.58);
+  const coreGeo = new THREE.ExtrudeGeometry(sShape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2 });
+  coreGeo.translate(0, 0, -0.08);
+  const rimGeo = new THREE.TorusGeometry(0.76, 0.038, 8, 28);
+  const bubbleGeo = new THREE.IcosahedronGeometry(0.68, 1);
+  const gCanvas = document.createElement('canvas'); gCanvas.width = 64; gCanvas.height = 64;
+  const gCtx = gCanvas.getContext('2d')!;
+  const rg = gCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  rg.addColorStop(0.0, 'rgba(90, 224, 255, 0.85)'); rg.addColorStop(0.5, 'rgba(255, 212, 92, 0.28)'); rg.addColorStop(1.0, 'rgba(0,0,0,0)');
+  gCtx.fillStyle = rg; gCtx.fillRect(0, 0, 64, 64);
+  const matGlow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gCanvas), transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
+  const haloGeo = new THREE.PlaneGeometry(2.1, 2.1);
+  return () => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(coreGeo, matCore));
+    g.add(new THREE.Mesh(rimGeo, matRim));
+    g.add(new THREE.Mesh(bubbleGeo, matBubble));
+    const halo = new THREE.Mesh(haloGeo, matGlow); halo.rotation.x = -Math.PI / 2; halo.position.y = -0.82; g.add(halo);
+    g.scale.setScalar(1.06);
+    return g;
+  };
+}
+
+/**
+ * Sculpted Indian Street Scooter (Activa/Chetak-inspired) with helmeted commuter rider
+ */
+function createScooter(
+  shared: {
+    matRubber: THREE.MeshStandardMaterial; matRim: THREE.MeshStandardMaterial;
+    matDark: THREE.MeshStandardMaterial; matHeadlight: THREE.MeshBasicMaterial;
+    matTaillight: THREE.MeshBasicMaterial; matShadow: THREE.MeshBasicMaterial;
+  },
+  bodyColor = '#d6dce2',
+  shirtColor = '#326ea8'
+): THREE.Group {
+  const g = new THREE.Group();
+  const matBody = new THREE.MeshPhysicalMaterial({ color: bodyColor, roughness: 0.26, metalness: 0.35, clearcoat: 0.85, envMapIntensity: 1.5 });
+  const matShirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
+  const matHelmet = new THREE.MeshPhysicalMaterial({ color: '#1b2029', roughness: 0.22, clearcoat: 0.85 });
+
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.35), shared.matShadow);
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; g.add(sh);
+
+  // Rear body pod & curved floorboard + front apron
+  const rear = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.72, 6, 12), matBody);
+  rear.rotation.x = Math.PI / 2; rear.scale.set(0.95, 1.0, 0.82); rear.position.set(0, 0.56, 0.44); rear.castShadow = true; g.add(rear);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.65), shared.matDark);
+  deck.position.set(0, 0.34, -0.06); g.add(deck);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.66, 0.26), matBody);
+  apron.position.set(0, 0.66, -0.46); apron.rotation.x = -0.2; apron.castShadow = true; g.add(apron);
+  const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.14), shared.matDark);
+  handlebar.position.set(0, 1.08, -0.42); g.add(handlebar);
+  const hl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), shared.matHeadlight);
+  hl.position.set(0, 1.08, -0.52); g.add(hl);
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.06), shared.matTaillight);
+  tl.position.set(0, 0.74, 0.94); g.add(tl);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.68), shared.matDark);
+  seat.position.set(0, 0.82, 0.38); g.add(seat);
+
+  // Commuter rider
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.34, 6, 10), matShirt);
+  torso.position.set(0, 1.18, 0.22); torso.rotation.x = 0.14; torso.castShadow = true; g.add(torso);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), matHelmet);
+  helmet.position.set(0, 1.56, 0.14); helmet.castShadow = true; g.add(helmet);
+
+  const wGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14); wGeo.rotateZ(Math.PI / 2);
+  [[-0.64], [0.64]].forEach(([wz]) => {
+    const w = new THREE.Mesh(wGeo, shared.matRubber); w.position.set(0, 0.22, wz); w.castShadow = true; g.add(w);
+  });
+  return g;
+}
+
+/**
+ * Authentic Indian NH Yellow-and-White Kilometer Milestone Stone
+ */
+function createMilestoneStone(topText: string, mainText: string): THREE.Group {
+  const g = new THREE.Group();
+  const c = document.createElement('canvas'); c.width = 128; c.height = 192;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f2f0ea'; ctx.fillRect(0, 0, 128, 192);
+  ctx.fillStyle = '#efb312'; ctx.fillRect(0, 0, 128, 72);
+  ctx.fillStyle = '#181a1f';
+  ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(topText, 64, 38);
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(mainText, 64, 124);
+  ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = '#4c525c';
+  ctx.fillText('NH-44', 64, 162);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const matFront = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  const matSide = new THREE.MeshStandardMaterial({ color: '#e6e2d8', roughness: 0.9 });
+  const matTop = new THREE.MeshStandardMaterial({ color: '#eab012', roughness: 0.78 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.96, 0.28), [matSide, matSide, matTop, matSide, matFront, matFront]);
+  base.position.y = 0.48; base.castShadow = true; base.receiveShadow = true; g.add(base);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.28, 12, 1, false, 0, Math.PI), matTop);
+  cap.rotation.x = Math.PI / 2; cap.rotation.z = Math.PI / 2; cap.scale.set(1, 0.65, 1); cap.position.y = 0.96; g.add(cap);
+  return g;
+}
+
+/**
+ * Instanced Reflective Orange-and-White Construction Cones (2 draw calls total!)
+ */
+function buildInstancedCones(placements: THREE.Matrix4[]): THREE.Group {
+  const g = new THREE.Group();
+  if (placements.length === 0) return g;
+  const matOrange = new THREE.MeshStandardMaterial({ color: '#f25c16', roughness: 0.42, metalness: 0.08 });
+  const matReflectW = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.85, 1.85, 1.85) });
+  const coneGeo = new THREE.ConeGeometry(0.24, 0.68, 10); coneGeo.translate(0, 0.34, 0);
+  const bandGeo = new THREE.CylinderGeometry(0.115, 0.165, 0.14, 10, 1, true); bandGeo.translate(0, 0.4, 0);
+  const cInst = new THREE.InstancedMesh(coneGeo, matOrange, placements.length);
+  const bInst = new THREE.InstancedMesh(bandGeo, matReflectW, placements.length);
+  cInst.castShadow = true;
+  placements.forEach((m, i) => { cInst.setMatrixAt(i, m); bInst.setMatrixAt(i, m); });
+  cInst.instanceMatrix.needsUpdate = true; bInst.instanceMatrix.needsUpdate = true;
+  g.add(cInst, bInst);
+  return g;
+}
+
+/**
+ * Subtle sagging black overhead power/cable wires along Delhi streetlamps
+ */
+function buildOverheadWires(spline: TrackSpline, start: number, end: number, halfW: number, matCable: THREE.MeshStandardMaterial): THREE.Group {
+  const g = new THREE.Group();
+  const poleX = halfW + 1.1;
+  for (let s = start + 18; s < end - 46; s += 34) {
+    for (const side of [-1, 1]) {
+      const sNext = s + 34;
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 4; k++) {
+        const t = k / 4;
+        const ss = s + (sNext - s) * t;
+        const f = spline.getFrame(ss);
+        const sag = Math.sin(t * Math.PI) * 0.72;
+        pts.push(f.pos.clone().addScaledVector(f.right, side * poleX).addScaledVector(f.up, 5.95 - sag));
+      }
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.025, 4, false), matCable));
+    }
+  }
   return g;
 }
 
@@ -925,6 +1128,8 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   const obstacles: JourneyObstacle[] = [];
   const ramps: JourneyRamp[] = [];
   const bottles: JourneyBottle[] = [];
+  const powerups: JourneyPowerUp[] = [];
+  const conePlacements: THREE.Matrix4[] = [];
   const riverRanges: { start: number; end: number }[] = [];
   const barnRanges: { s: number }[] = [];
   const neemPlacements: { matrix: THREE.Matrix4; seed: number }[] = [];
@@ -933,14 +1138,32 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   const festoonList: number[] = [];
   const dummy = new THREE.Object3D();
 
+  const pushCone = (s: number, x: number) => {
+    spline.place(dummy, s, x, 0.02);
+    dummy.scale.setScalar(1.0);
+    dummy.updateMatrix();
+    conePlacements.push(dummy.matrix.clone());
+  };
+
   const makeBottle = createBottleGeometryRefs();
+  const makeMagnet = createMagnetMeshRefs();
+  const makeShield = createShieldMeshRefs();
+
   const addBottle = (s: number, x: number, y = 0.88) => {
     const mesh = makeBottle();
     const f = spline.getFrame(s);
     const basePos = f.pos.clone().addScaledVector(f.right, x).addScaledVector(f.up, y);
     mesh.position.copy(basePos);
     group.add(mesh);
-    bottles.push({ s, x, y, collected: false, mesh, basePos, phase: s * 0.27 });
+    bottles.push({ s, x, y, collected: false, mesh, basePos, origPos: basePos.clone(), origS: s, origX: x, phase: s * 0.27 });
+  };
+  const addPowerUp = (type: 'magnet' | 'shield', s: number, x: number, y = 1.02) => {
+    const mesh = type === 'magnet' ? makeMagnet() : makeShield();
+    const f = spline.getFrame(s);
+    const basePos = f.pos.clone().addScaledVector(f.right, x).addScaledVector(f.up, y);
+    mesh.position.copy(basePos);
+    group.add(mesh);
+    powerups.push({ type, s, x, y, collected: false, mesh, basePos, phase: s * 0.31 });
   };
   const addBottleLine = (s0: number, count: number, spacing: number, x: number, y = 0.92) => {
     for (let i = 0; i < count; i++) addBottle(s0 + i * spacing, x, y);
@@ -955,11 +1178,22 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     const mesh = factory.createBoostRamp(width, length, height);
     spline.place(mesh, s, x, 0); group.add(mesh);
     ramps.push({ s, x, width, length, height, launchVy, halfW: width * 0.56, triggered: false, label });
+    // Leading reflective cones framing the ramp approach for unmistakable sightlines
+    pushCone(s - length * 0.5 - 3.6, x - width * 0.58);
+    pushCone(s - length * 0.5 - 3.6, x + width * 0.58);
   };
   const addAuto = (s: number, x: number, moveSpeed = 0, minS = 0, maxS = trackLength) => {
     const auto = createAutoRickshaw(autoMats);
     spline.place(auto, s, x, 0); group.add(auto);
     obstacles.push({ s, x, halfW: 0.92, halfL: 1.55, clearH: 2.02, type: 'auto', mesh: auto, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0 });
+  };
+  const scooterPalette = [['#d8dde4', '#2d6fa8'], ['#c22b2b', '#e2c268'], ['#1d6e58', '#f2e8dc'], ['#2a394e', '#e07a24']];
+  let scooterIdx = 0;
+  const addScooter = (s: number, x: number, moveSpeed = 7.5, minS = 0, maxS = trackLength) => {
+    const [bCol, sCol] = scooterPalette[scooterIdx++ % scooterPalette.length];
+    const sc = createScooter(autoMats, bCol, sCol);
+    spline.place(sc, s, x, 0); group.add(sc);
+    obstacles.push({ s, x, halfW: 0.48, halfL: 1.0, clearH: 1.72, type: 'scooter', mesh: sc, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0 });
   };
   const addTruck = (s: number, x: number, cab = '#e65a18', body = '#1e5b8c', accent = '#f5c226') => {
     const truck = createIndianTruck(autoMats, matTruckRear, cab, body, accent);
@@ -970,6 +1204,10 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     const bar = createBarricade(matBarricadeY, matDark, matReflect, width);
     spline.place(bar, s, x, 0); group.add(bar);
     obstacles.push({ s, x, halfW: width * 0.48, halfL: 0.35, clearH: 1.15, type: 'barricade', mesh: bar });
+    // Real-world diagonal reflective orange-and-white warning cones ahead of barricade
+    pushCone(s - 2.6, x - width * 0.45);
+    pushCone(s - 2.6, x + width * 0.45);
+    pushCone(s - 5.4, x);
   };
   const addHay = (s: number, x: number) => {
     const m = factory.createHayBale(1.0); spline.place(m, s, x, 0); group.add(m);
@@ -1060,14 +1298,19 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
           neemPlacements.push({ matrix: dummy.matrix.clone(), seed: Math.floor(s) });
         }
       }
+      group.add(buildOverheadWires(spline, start, end, hw, matDark));
       festoonList.push(start + 120, start + 230, start + 345);
       // Gameplay
       addBottleLine(start + 30, 5, 6.2, 0);
+      addScooter(start + 46, -4.1, 8.2, start + 24, safeEnd);
+      addPowerUp('magnet', start + 98, 2.2);
       addAuto(start + 74, 2.2, 4.8, start + 42, safeEnd);
       addBottleLine(start + 66, 4, 6.2, -2.2);
       addBarricade(start + 122, -2.1); addBottleArc(start + 122, -2.1, 14, 1.9, 3);
       addRamp(start + 170, 0, 15.8, 'AUTO JUMP!'); addAuto(start + 184, 0, 0); addBottleArc(start + 184, 0, 22, 3.6, 5);
       addAuto(start + 240, -2.8, 5.2, start + 195, safeEnd); addBottleLine(start + 220, 5, 6.0, 2.5);
+      addPowerUp('shield', start + 272, 2.5);
+      addScooter(start + 308, -4.2, 7.6, start + 220, safeEnd);
       addAuto(start + 288, 2.6, 5.0, start + 210, safeEnd);
       addBarricade(start + 334, 0, 3.6); addBottleArc(start + 334, 0, 14, 2.0, 3);
       addRamp(start + 382, -1.8, 17.6, 'TRUCK OVER!', 3.8, 9.2, 2.15);
@@ -1344,9 +1587,41 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       if (trackLength - 76 > barnS + 40) addBarricade(trackLength - 76, 0, 3.4);
     }
     void safeStart;
+
+    // Guaranteed power-up & scooter variety in every non-Delhi biome segment!
+    if (id !== 'delhi') {
+      const puType: 'magnet' | 'shield' = segIdx % 2 === 0 ? 'magnet' : 'shield';
+      const puX = id === 'coastal' ? -2.2 : id === 'monsoon' ? 2.1 : 0;
+      addPowerUp(puType, start + Math.min(125, len * 0.28), puX);
+      if (len > 420) {
+        const puType2: 'magnet' | 'shield' = puType === 'magnet' ? 'shield' : 'magnet';
+        addPowerUp(puType2, start + len * 0.66, -puX || -2.2);
+      }
+    }
+    if (id === 'desert' || id === 'farm' || id === 'coastal' || id === 'temple') {
+      addScooter(start + Math.min(165, len * 0.34), 4.1, 7.8, start + 30, safeEnd);
+      if (len > 460) addScooter(start + len * 0.72, -4.1, 7.4, start + len * 0.45, safeEnd);
+    }
   });
 
-  // Final instanced foliage & atmospheric props (super low GPU draw calls!)
+  // Authentic NH-44 Yellow-and-White Kilometer Milestone Stones every 500m (+ opening 0 KM!)
+  const startMs = createMilestoneStone(levelId === 2 ? 'THAR' : 'DELHI', '0 KM');
+  startMs.scale.setScalar(1.22);
+  spline.place(startMs, 52, hw + 0.25, 0.22);
+  startMs.rotateY(-0.12);
+  group.add(startMs);
+  for (let ms = 500; ms < trackLength - 40; ms += 500) {
+    const km = (ms / 1000).toFixed(ms % 1000 === 0 ? 0 : 1);
+    const segLabel = getSegmentAt(ms).id === 'snow' ? 'PASS' : getSegmentAt(ms).id === 'coastal' ? 'GOA' : getSegmentAt(ms).id === 'desert' ? 'THAR' : 'HIM';
+    const stone = createMilestoneStone(segLabel, `${km} KM`);
+    stone.scale.setScalar(1.2);
+    spline.place(stone, ms, hw + 0.45, 0.22);
+    stone.rotateY(-0.14);
+    group.add(stone);
+  }
+
+  // Final instanced foliage, warning cones & atmospheric props (super low GPU draw calls!)
+  if (conePlacements.length > 0) group.add(buildInstancedCones(conePlacements));
   if (neemPlacements.length > 0) group.add(buildInstancedNeemForest(neemPlacements, matBark, matNeemLeaf));
   if (palmPlacements.length > 0) group.add(buildInstancedPalmForest(palmPlacements, matBark, matPalmFrond));
   if (sprucePlacements.length > 0) group.add(factory.buildInstancedSpruceForest(sprucePlacements));
@@ -1368,7 +1643,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
 
   return {
     level, trackLength, totalLength, segments, spline, group, factory, water,
-    ambientFx: ambientFxObj.points, ramps, obstacles, bottles, checkpoints, riverRanges, barnRanges,
+    ambientFx: ambientFxObj.points, ramps, obstacles, bottles, powerups, checkpoints, riverRanges, barnRanges,
     getSegmentAt, getBlendedAtmosphere,
     update(time: number, dt: number, playerPos?: THREE.Vector3, playerFwd?: THREE.Vector3, playerS = 0) {
       factory.updateAnimations(time, dt);
@@ -1376,11 +1651,18 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       for (let i = 0; i < bottles.length; i++) {
         const b = bottles[i]; if (b.collected) continue;
         b.mesh.rotation.y = time * 2.1 + b.phase;
+        b.mesh.position.x = b.basePos.x;
+        b.mesh.position.z = b.basePos.z;
         b.mesh.position.y = b.basePos.y + Math.sin(time * 3.4 + b.phase) * 0.14;
+      }
+      for (let i = 0; i < powerups.length; i++) {
+        const pu = powerups[i]; if (pu.collected) continue;
+        pu.mesh.rotation.y = time * 2.4 + pu.phase;
+        pu.mesh.position.y = pu.basePos.y + Math.sin(time * 3.8 + pu.phase) * 0.18;
       }
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
-        if ((obs.type !== 'auto' && obs.type !== 'truck') || !obs.mesh || obs.smashed) continue;
+        if ((obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') || !obs.mesh || obs.smashed) continue;
         const spd = obs.moveSpeed ?? 0;
         const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
         if (spd > 0 && obs.minS !== undefined && obs.maxS !== undefined && Math.abs(obs.s - playerS) < 170) {
@@ -1395,7 +1677,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
           obs.dodgeTilt *= Math.exp(-8 * dt);
         }
         if (spd > 0 || hasDodge || Math.abs(obs.dodgeTilt ?? 0) > 0.01) {
-          const bounce = Math.sin(time * 16 + i) * (spd > 0 ? 0.032 : 0.0);
+          const bounce = Math.sin(time * 16 + i) * (spd > 0 ? 0.028 : 0.0);
           spline.place(obs.mesh, obs.s, obs.x, bounce);
           obs.mesh.rotateZ(obs.dodgeTilt ?? 0);
         }
@@ -1413,7 +1695,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       let anyDodged = false;
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
-        if (obs.type !== 'auto' && obs.type !== 'truck') continue;
+        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') continue;
         const ahead = obs.s - playerS;
         if (ahead > -2 && ahead < 58 && Math.abs(obs.x - playerX) < 4.6) {
           // Always dodge AWAY from the bike toward the side with MORE open road space!
@@ -1430,7 +1712,15 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       return anyDodged;
     },
     resetCollectibles() {
-      for (let i = 0; i < bottles.length; i++) { bottles[i].collected = false; bottles[i].mesh.visible = true; }
+      for (let i = 0; i < bottles.length; i++) {
+        const b = bottles[i];
+        b.collected = false; b.mesh.visible = true;
+        b.s = b.origS; b.x = b.origX; b.basePos.copy(b.origPos);
+        b.mesh.position.copy(b.origPos);
+      }
+      for (let i = 0; i < powerups.length; i++) {
+        powerups[i].collected = false; powerups[i].mesh.visible = true;
+      }
       for (let i = 0; i < obstacles.length; i++) {
         obstacles[i].clearedGiven = false; obstacles[i].nearMissGiven = false; obstacles[i].smashed = false;
         if (obstacles[i].mesh) obstacles[i].mesh!.visible = true;

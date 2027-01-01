@@ -1,10 +1,22 @@
 import type { QualityPreset } from '../levels/types';
 import type { BikeLiveryId } from '../entities/Player';
-import type { LevelId } from '../levels/journey-world';
+import type { BiomeId, LevelId } from '../levels/journey-world';
+
+export const BIOME_ICONS: Record<BiomeId, string> = {
+  delhi: '🏙️',
+  desert: '🏜️',
+  farm: '🌾',
+  coastal: '🏖️',
+  temple: '🛕',
+  monsoon: '🌧️',
+  mountain: '🏔️',
+  snow: '❄️'
+};
 
 export interface HUDCallbacks {
   onPlay: () => void;
   onRestart: () => void;
+  onNextLevel: () => void;
   onToggleMute: () => void;
   onToggleQuality: () => void;
   onSelectLivery: (id: BikeLiveryId) => void;
@@ -12,6 +24,11 @@ export interface HUDCallbacks {
   onHorn: () => void;
   onJump: () => void;
   onNitro: () => void;
+}
+
+export interface ProgressMarker {
+  biome: BiomeId;
+  s: number;
 }
 
 export class HUD {
@@ -24,7 +41,11 @@ export class HUD {
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
   private readonly nitroFill: HTMLElement;
+  private readonly puMagnetPill: HTMLElement;
+  private readonly puMagnetVal: HTMLElement;
+  private readonly puShieldPill: HTMLElement;
   private readonly speedLines: HTMLElement;
+  private readonly lightningFlash: HTMLElement;
   private readonly cpTicks: HTMLElement[];
   private readonly speedGauge: HTMLElement;
   private readonly speedVal: HTMLElement;
@@ -33,12 +54,15 @@ export class HUD {
   private readonly toastEl: HTMLElement;
   private readonly startOverlay: HTMLElement;
   private readonly finishOverlay: HTMLElement;
+  private readonly finishHeading: HTMLElement;
+  private readonly finishStarsEl: HTMLElement;
   private readonly startBest: HTMLElement;
   private readonly finishTime: HTMLElement;
   private readonly newBest: HTMLElement;
   private readonly statBest: HTMLElement;
   private readonly statBottles: HTMLElement;
   private readonly statScore: HTMLElement;
+  private readonly btnNextLvl: HTMLButtonElement;
   private readonly btnQuality: HTMLButtonElement;
   private readonly soundOnIcon: SVGElement;
   private readonly soundOffIcon: SVGElement;
@@ -53,13 +77,23 @@ export class HUD {
     subtitle: string,
     trackLength: number,
     checkpointPositions: number[],
+    biomeMarkers: ProgressMarker[],
+    bestStarsByLevel: Record<LevelId, number>,
     initialQuality: QualityPreset,
     initialLivery: BikeLiveryId,
     initialLevel: LevelId,
     cb: HUDCallbacks
   ) {
+    const starsChip = (lvl: LevelId) => {
+      const st = bestStarsByLevel[lvl] || 0;
+      return st > 0 ? ` <span class="lvl-stars">${'★'.repeat(st)}</span>` : '';
+    };
+    const nextLvl: LevelId | null = initialLevel === 1 ? 2 : initialLevel === 2 ? 3 : null;
+    const finishTitle = initialLevel === 1 ? 'HIMALAYA!' : initialLevel === 2 ? 'GOA & GHATS!' : 'GRAND BHARAT!';
+
     root.innerHTML = `
       <div class="speed-lines" id="ui-speed-lines"></div>
+      <div class="lightning-flash" id="ui-lightning"></div>
 
       <div class="hud-top">
         <div class="hud-row">
@@ -90,10 +124,17 @@ export class HUD {
           ${checkpointPositions
             .map((cpS, i) => `<div class="cp-tick" id="ui-cp-${i}" style="left:${((cpS / trackLength) * 100).toFixed(2)}%"></div>`)
             .join('')}
+          ${biomeMarkers
+            .map((m) => `<span class="biome-marker" style="left:${Math.min(96, Math.max(4, (m.s / trackLength) * 100 + 4)).toFixed(2)}%" title="${m.biome}">${BIOME_ICONS[m.biome]}</span>`)
+            .join('')}
           <div class="progress-dot" id="ui-prog-dot"></div>
         </div>
         <div class="sub-bar">
           <span class="biome-pill" id="ui-biome">DELHI • MORNING</span>
+          <div class="powerup-row">
+            <span class="pu-pill magnet" id="ui-pu-magnet" style="display:none">🧲 <b id="ui-pu-magnet-t">7.0s</b></span>
+            <span class="pu-pill shield" id="ui-pu-shield" style="display:none">🛡️ READY</span>
+          </div>
           <div class="nitro-track" title="Nitro Meter">
             <div class="nitro-fill" id="ui-nitro-fill"></div>
           </div>
@@ -124,9 +165,9 @@ export class HUD {
         </div>
         <div class="cta-stack">
           <div class="level-row" aria-label="Select Level">
-            <button class="lvl-pill ${initialLevel === 1 ? 'active' : ''}" data-level="1">LVL 1 · HIMALAYA</button>
-            <button class="lvl-pill ${initialLevel === 2 ? 'active' : ''}" data-level="2">LVL 2 · GOA</button>
-            <button class="lvl-pill ${initialLevel === 3 ? 'active' : ''}" data-level="3">LVL 3 · ALL 8</button>
+            <button class="lvl-pill ${initialLevel === 1 ? 'active' : ''}" data-level="1">LVL 1 · HIM${starsChip(1)}</button>
+            <button class="lvl-pill ${initialLevel === 2 ? 'active' : ''}" data-level="2">LVL 2 · GOA${starsChip(2)}</button>
+            <button class="lvl-pill ${initialLevel === 3 ? 'active' : ''}" data-level="3">LVL 3 · ALL 8${starsChip(3)}</button>
           </div>
           <div class="livery-row" aria-label="Bike Color">
             <button class="livery-dot blue ${initialLivery === 'blue' ? 'active' : ''}" data-livery="blue" title="Racing Blue"></button>
@@ -145,7 +186,10 @@ export class HUD {
       <div class="overlay hidden" id="ui-finish">
         <div class="finish-card">
           <div class="badge">Journey Complete</div>
-          <h2>HIMALAYA!</h2>
+          <h2 id="ui-fin-heading">${finishTitle}</h2>
+          <div class="stars-row" id="ui-fin-stars">
+            <span class="star">★</span><span class="star">★</span><span class="star">★</span>
+          </div>
           <div class="finish-time" id="ui-fin-time">00.00s</div>
           <div class="new-best" id="ui-new-best" style="display:none">New Best Score</div>
           <div class="stats-grid">
@@ -153,7 +197,10 @@ export class HUD {
             <div class="stat-box"><strong id="ui-stat-bottles">0</strong><span>🍾 Bottles</span></div>
             <div class="stat-box"><strong id="ui-stat-best">--</strong><span>Best Time</span></div>
           </div>
-          <button class="btn-primary" id="btn-again" style="width:100%">RIDE AGAIN</button>
+          <div class="finish-actions">
+            ${nextLvl ? `<button class="btn-primary btn-next" id="btn-next-lvl">PLAY LVL ${nextLvl} →</button>` : ''}
+            <button class="btn-primary ${nextLvl ? 'btn-secondary' : ''}" id="btn-again">RIDE AGAIN</button>
+          </div>
         </div>
       </div>
 
@@ -172,7 +219,11 @@ export class HUD {
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
     this.nitroFill = root.querySelector('#ui-nitro-fill')!;
+    this.puMagnetPill = root.querySelector('#ui-pu-magnet')!;
+    this.puMagnetVal = root.querySelector('#ui-pu-magnet-t')!;
+    this.puShieldPill = root.querySelector('#ui-pu-shield')!;
     this.speedLines = root.querySelector('#ui-speed-lines')!;
+    this.lightningFlash = root.querySelector('#ui-lightning')!;
     this.cpTicks = checkpointPositions.map((_, i) => root.querySelector(`#ui-cp-${i}`)!);
     this.speedGauge = root.querySelector('#ui-speed-wrap')!;
     this.speedVal = root.querySelector('#ui-speed')!;
@@ -181,12 +232,15 @@ export class HUD {
     this.toastEl = root.querySelector('#ui-toast')!;
     this.startOverlay = root.querySelector('#ui-start')!;
     this.finishOverlay = root.querySelector('#ui-finish')!;
+    this.finishHeading = root.querySelector('#ui-fin-heading')!;
+    this.finishStarsEl = root.querySelector('#ui-fin-stars')!;
     this.startBest = root.querySelector('#ui-start-best')!;
     this.finishTime = root.querySelector('#ui-fin-time')!;
     this.newBest = root.querySelector('#ui-new-best')!;
     this.statBest = root.querySelector('#ui-stat-best')!;
     this.statBottles = root.querySelector('#ui-stat-bottles')!;
     this.statScore = root.querySelector('#ui-stat-score')!;
+    this.btnNextLvl = root.querySelector('#btn-next-lvl') as HTMLButtonElement;
     this.btnQuality = root.querySelector('#btn-quality')!;
     this.soundOnIcon = root.querySelector('#ic-on')!;
     this.soundOffIcon = root.querySelector('#ic-off')!;
@@ -195,6 +249,7 @@ export class HUD {
 
     root.querySelector('#btn-play')!.addEventListener('click', cb.onPlay);
     root.querySelector('#btn-again')!.addEventListener('click', cb.onRestart);
+    this.btnNextLvl?.addEventListener('click', cb.onNextLevel);
     root.querySelector('#btn-restart')!.addEventListener('click', cb.onRestart);
     root.querySelector('#btn-mute')!.addEventListener('click', cb.onToggleMute);
     this.btnQuality.addEventListener('click', cb.onToggleQuality);
@@ -219,6 +274,7 @@ export class HUD {
         cb.onSelectLevel(id);
       });
     });
+    void this.finishHeading;
   }
 
   public hideLoading(): void {
@@ -250,6 +306,20 @@ export class HUD {
     if (this.biomeEl.textContent !== next) {
       this.biomeEl.textContent = next;
     }
+  }
+
+  public setPowerUps(magnetTimer: number, shieldActive: boolean): void {
+    if (magnetTimer > 0.05) {
+      this.puMagnetPill.style.display = 'inline-flex';
+      this.puMagnetVal.textContent = `${magnetTimer.toFixed(1)}s`;
+    } else {
+      this.puMagnetPill.style.display = 'none';
+    }
+    this.puShieldPill.style.display = shieldActive ? 'inline-flex' : 'none';
+  }
+
+  public setLightning(intensity01: number): void {
+    this.lightningFlash.style.opacity = String(Math.max(0, Math.min(0.65, intensity01)));
   }
 
   public setBottles(count: number, pop = false): void {
@@ -300,6 +370,8 @@ export class HUD {
     this.nitroFill.style.width = '0%';
     this.btnNitro.classList.remove('ready');
     this.speedLines.classList.remove('active');
+    this.lightningFlash.style.opacity = '0';
+    this.setPowerUps(0, false);
     this.cpTicks.forEach((el) => el.classList.remove('reached'));
   }
 
@@ -320,12 +392,19 @@ export class HUD {
     this.btnNitro.classList.toggle('ready', n >= 30 || boosting);
   }
 
-  public showFinish(time: number, bestTime: number, score: number, bestScore: number, isNewBest: boolean, bottles: number): void {
+  public showFinish(
+    time: number, bestTime: number, score: number, bestScore: number,
+    isNewBest: boolean, bottles: number, stars: number
+  ): void {
     this.finishTime.textContent = `${time.toFixed(2)}s`;
     this.statScore.textContent = Math.floor(score).toLocaleString();
     this.statBottles.textContent = String(bottles);
     this.statBest.textContent = `${bestTime.toFixed(1)}s`;
     this.newBest.style.display = isNewBest ? 'inline-block' : 'none';
+    const starSpans = this.finishStarsEl.querySelectorAll('.star');
+    starSpans.forEach((s, i) => {
+      s.classList.toggle('lit', i < stars);
+    });
     this.setBest(bestTime, bestScore);
     this.setMode('finished');
   }

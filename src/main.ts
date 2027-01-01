@@ -37,6 +37,12 @@ async function bootstrap(): Promise<void> {
   const levelMeta = LEVEL_METAS.find((m) => m.id === levelId) ?? LEVEL_METAS[0];
   const BEST_TIME_KEY = `dilli_himalaya_best_time_l${levelId}_v2`;
   const BEST_SCORE_KEY = `dilli_himalaya_best_score_l${levelId}_v2`;
+  const STARS_KEY = (id: LevelId) => `dilli_himalaya_stars_l${id}_v2`;
+  const bestStarsByLevel: Record<LevelId, number> = {
+    1: parseInt(localStorage.getItem(STARS_KEY(1)) || '0', 10) || 0,
+    2: parseInt(localStorage.getItem(STARS_KEY(2)) || '0', 10) || 0,
+    3: parseInt(localStorage.getItem(STARS_KEY(3)) || '0', 10) || 0
+  };
 
   const startSParam = parseFloat(params.get('s') || '');
   const initialS = Number.isFinite(startSParam)
@@ -68,6 +74,13 @@ async function bootstrap(): Promise<void> {
   const world = buildWorldForLevel(levelId, textures, sky.sunDirection);
   scene.add(world.group);
 
+  const goToLevel = (id: LevelId) => {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('lvl', String(id));
+    nextUrl.searchParams.delete('s');
+    window.location.href = nextUrl.toString();
+  };
+
   const hud = new HUD(
     hudRoot,
     levelMeta.badge,
@@ -75,12 +88,18 @@ async function bootstrap(): Promise<void> {
     levelMeta.subtitle,
     world.trackLength,
     world.checkpoints.map((c) => c.s),
+    world.segments.map((seg) => ({ biome: seg.id, s: seg.start })),
+    bestStarsByLevel,
     quality,
     currentLivery,
     levelId,
     {
       onPlay: () => startGame(),
       onRestart: () => startGame(false),
+      onNextLevel: () => {
+        const next: LevelId = levelId === 1 ? 2 : 3;
+        goToLevel(next);
+      },
       onToggleMute: () => {
         audio.unlock();
         audio.setMuted(!audio.muted);
@@ -100,10 +119,7 @@ async function bootstrap(): Promise<void> {
       },
       onSelectLevel: (id) => {
         if (id === levelId) return;
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('lvl', String(id));
-        nextUrl.searchParams.delete('s');
-        window.location.href = nextUrl.toString();
+        goToLevel(id);
       },
       onHorn: () => {
         audio.unlock();
@@ -129,6 +145,11 @@ async function bootstrap(): Promise<void> {
     boostTimer: 0,
     nitroActive: 0,
     nitroCharge: 35,
+    magnetTimer: 0,
+    shieldActive: false,
+    peakY: 0,
+    lightningTimer: 3.5,
+    lightningFlash: 0,
     timer: 0,
     score: 0,
     bottles: 0,
@@ -136,6 +157,7 @@ async function bootstrap(): Promise<void> {
     bottleComboTimer: 0,
     bestTime: parseFloat(localStorage.getItem(BEST_TIME_KEY) || '0') || 0,
     bestScore: parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0,
+    lastStars: 0,
     boostCount: 0,
     crashCount: 0,
     checkpointS: initialS,
@@ -189,26 +211,29 @@ async function bootstrap(): Promise<void> {
     const atm = world.getBlendedAtmosphere(s);
     sky.setProgress(atm.skyProgress);
 
+    const flash = state.lightningFlash;
     const fog = scene.fog as THREE.FogExp2;
     fog.color.copy(atm.fogColor);
+    if (flash > 0.01) fog.color.lerp(new THREE.Color('#c8dcf8'), flash * 0.65);
     fog.density = atm.fogDensity;
 
-    world.water.material.uniforms.uFogColor.value.copy(atm.fogColor);
+    world.water.material.uniforms.uFogColor.value.copy(fog.color);
     world.water.material.uniforms.uFogDensity.value = atm.fogDensity;
     world.water.material.uniforms.uSunDir.value.copy(sky.sunDirection);
 
     pipeline.sunLight.color.copy(atm.sunColor);
-    pipeline.sunLight.intensity = atm.sunIntensity;
+    pipeline.sunLight.intensity = atm.sunIntensity + flash * 2.2;
     pipeline.hemiLight.color.copy(atm.hemiSky);
     pipeline.hemiLight.groundColor.copy(atm.hemiGround);
-    pipeline.hemiLight.intensity = atm.hemiIntensity;
-    pipeline.renderer.toneMappingExposure = atm.exposure;
+    pipeline.hemiLight.intensity = atm.hemiIntensity + flash * 1.1;
+    pipeline.renderer.toneMappingExposure = atm.exposure + flash * 0.42;
 
     player.setHeadlightStrength(atm.headlight);
     particles.snowfall.visible = atm.snowfall > 0.08;
     particles.rainfall.visible = atm.rainfall > 0.08;
     trail.mesh.visible = world.getSegmentAt(s).id === 'snow';
     hud.setBiome(atm.biome.label, atm.biome.timeLabel);
+    hud.setLightning(flash * 0.48);
     if (state.mode === 'title') {
       hud.updateStats(0, (s / world.trackLength) * 100, 0, false, state.nitroCharge);
     }
@@ -223,9 +248,11 @@ async function bootstrap(): Promise<void> {
     state.x = 0; state.targetX = 0; state.y = 0; state.vx = 0; state.vy = 0;
     state.speed = play ? CRUISE_SPEED : 0;
     state.boostTimer = 0; state.nitroActive = 0; state.nitroCharge = 35;
+    state.magnetTimer = 0; state.shieldActive = false; state.peakY = 0;
+    state.lightningTimer = 3.5; state.lightningFlash = 0;
     state.timer = 0; state.score = 0;
     state.bottles = 0; state.bottleCombo = 0; state.bottleComboTimer = 0;
-    state.boostCount = 0; state.crashCount = 0;
+    state.boostCount = 0; state.crashCount = 0; state.lastStars = 0;
     state.checkpointS = startS;
     state.lastSegId = world.getSegmentAt(startS).id;
     state.invulnTimer = 0; state.crashTimer = 0;
@@ -243,6 +270,8 @@ async function bootstrap(): Promise<void> {
       cp.flagMat?.emissive.set(col);
     });
     player.visual.rotation.set(0, 0, 0);
+    player.setShieldVisible(false, 0);
+    player.setMagnetVisible(false, 0);
     trail.reset();
     hud.resetProgress();
     world.checkpoints.forEach((cp, idx) => { if (cp.reached) hud.markCheckpoint(idx); });
@@ -255,6 +284,19 @@ async function bootstrap(): Promise<void> {
     resetRun(true, useUrlStart);
     audio.jump();
     input.vibrate(20);
+  }
+
+  function consumeShieldSave(): void {
+    state.shieldActive = false;
+    state.invulnTimer = 1.5;
+    state.shakeTimer = 0.22;
+    audio.shieldBreak();
+    input.vibrate([25, 18, 35]);
+    hud.showToast('SHIELD SAVED!', 'bonus', 0.95);
+    const f = world.spline.getFrame(state.s);
+    const p = f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, state.y + 1.0);
+    particles.burst(p, 24, '#66e0ff', 9.5, 5.5, 0.55);
+    particles.burst(p, 12, '#ffe066', 7.5, 4.0, 0.45);
   }
 
   function triggerCrash(): void {
@@ -285,6 +327,7 @@ async function bootstrap(): Promise<void> {
     state.x = 0; state.targetX = 0; state.y = 0.2; state.vx = 0; state.vy = 0;
     state.speed = CRUISE_SPEED; state.invulnTimer = 1.25;
     state.boostTimer = 0; state.nitroActive = 0; state.inWater = false; state.crashFlash = 0;
+    state.peakY = 0;
     player.visual.rotation.set(0, 0, 0);
     world.resetRampsFrom(state.checkpointS - 5);
     trail.push(world.spline.getFrame(state.s), 0, 0, true);
@@ -305,7 +348,19 @@ async function bootstrap(): Promise<void> {
       localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
       isNewBest = true;
     }
-    hud.showFinish(t, state.bestTime, state.score, state.bestScore, isNewBest, state.bottles);
+    // 1★ Finish, 2★ Solid run (good score or >=35% bottles), 3★ Pro run (high score + <=1 crash)
+    const totalBottles = Math.max(1, world.bottles.length);
+    const twoStarScore = world.trackLength * 2.2;
+    const threeStarScore = world.trackLength * 3.4;
+    let stars = 1;
+    if (state.score >= twoStarScore || state.bottles / totalBottles >= 0.35) stars = 2;
+    if (state.score >= threeStarScore && state.crashCount <= 1) stars = 3;
+    state.lastStars = stars;
+    if (stars > bestStarsByLevel[levelId]) {
+      bestStarsByLevel[levelId] = stars;
+      localStorage.setItem(STARS_KEY(levelId), String(stars));
+    }
+    hud.showFinish(t, state.bestTime, state.score, state.bestScore, isNewBest, state.bottles, stars);
     const f = world.spline.getFrame(state.s);
     const origin = f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, state.y + 1.8);
     ['#f5c84b', '#e03131', '#1eb96d', '#1969c7', '#ffffff'].forEach((col) => {
@@ -367,12 +422,27 @@ async function bootstrap(): Promise<void> {
         state.nitroCharge = Math.max(0, state.nitroCharge - dt * 15);
       }
       if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
+      if (state.magnetTimer > 0) state.magnetTimer = Math.max(0, state.magnetTimer - dt);
       if (state.bottleComboTimer > 0) {
         state.bottleComboTimer = Math.max(0, state.bottleComboTimer - dt);
         if (state.bottleComboTimer === 0) {
           state.bottleCombo = 0;
           hud.setScoreCombo(state.score, 1);
         }
+      }
+
+      // Dramatic monsoon lightning flash + rolling thunder SFX!
+      const curBiomeNow = world.getSegmentAt(state.s).id;
+      if (curBiomeNow === 'monsoon') {
+        state.lightningTimer -= dt;
+        if (state.lightningTimer <= 0) {
+          state.lightningTimer = 5.2 + Math.random() * 5.8;
+          state.lightningFlash = 1.0;
+          audio.thunder();
+        }
+      }
+      if (state.lightningFlash > 0) {
+        state.lightningFlash = Math.max(0, state.lightningFlash - dt * 2.8);
       }
 
       let nowInWater = false;
@@ -404,6 +474,7 @@ async function bootstrap(): Promise<void> {
       if (state.y > 0 || state.vy > 0) {
         state.vy -= GRAVITY * dt;
         state.y += state.vy * dt;
+        if (state.y > state.peakY) state.peakY = state.y;
         if (state.y <= 0) {
           state.y = 0;
           if (wasAir && state.vy < -5) {
@@ -412,21 +483,57 @@ async function bootstrap(): Promise<void> {
             const lf = world.spline.getFrame(state.s);
             particles.burst(
               lf.pos.clone().addScaledVector(lf.right, state.x).addScaledVector(lf.up, 0.2),
-              12, world.getSegmentAt(state.s).id === 'snow' ? '#e8f1fa' : '#d8ccb8',
+              12, curBiomeNow === 'snow' ? '#e8f1fa' : '#d8ccb8',
               6.0, 2.2, 0.42
             );
+            if (state.peakY >= 3.25) {
+              addNitro(14); addScore(150);
+              hud.showToast('BIG AIR! +150', 'bonus', 0.95);
+            }
           }
+          state.peakY = 0;
           state.vy = 0;
         }
       }
 
-      // Collect Glass Bottles (`🍾`)
+      // Collect Power-Ups (Magnet 🧲 / Shield 🛡️)
+      for (let i = 0; i < world.powerups.length; i++) {
+        const pu = world.powerups[i];
+        if (pu.collected) continue;
+        if (Math.abs(state.s - pu.s) > 2.2 || Math.abs(state.x - pu.x) > 1.75) continue;
+        pu.collected = true; pu.mesh.visible = false;
+        audio.powerup(); input.vibrate([16, 12, 22]);
+        if (pu.type === 'magnet') {
+          state.magnetTimer = 7.0;
+          hud.showToast('MAGNET! 7s', 'bonus', 1.0);
+          particles.burst(pu.basePos, 16, '#ff66a8', 6.8, 3.8, 0.48);
+        } else {
+          state.shieldActive = true;
+          hud.showToast('SHIELD READY!', 'checkpoint', 1.0);
+          particles.burst(pu.basePos, 16, '#66e0ff', 6.8, 3.8, 0.48);
+        }
+      }
+
+      // Collect Glass Bottles (`🍾`) — with smooth Bottle Magnet pull!
+      const magnetActive = state.magnetTimer > 0;
+      const bikeFrame = magnetActive ? world.spline.getFrame(state.s) : null;
+      const bikeWorld = bikeFrame
+        ? bikeFrame.pos.clone().addScaledVector(bikeFrame.right, state.x).addScaledVector(bikeFrame.up, state.y + 0.95)
+        : null;
       for (let i = 0; i < world.bottles.length; i++) {
         const b = world.bottles[i];
         if (b.collected) continue;
-        if (Math.abs(state.s - b.s) > 1.85) continue;
-        if (Math.abs(state.x - b.x) > 1.42) continue;
-        if (Math.abs(state.y + 0.85 - b.y) > 1.55) continue;
+        const dS = b.s - state.s;
+        if (magnetActive && bikeWorld && dS > -2 && dS < 18 && Math.abs(b.x - state.x) < 9.5) {
+          const pull = 1 - Math.exp(-11.5 * dt);
+          b.s = THREE.MathUtils.lerp(b.s, state.s, pull);
+          b.x = THREE.MathUtils.lerp(b.x, state.x, pull);
+          b.y = THREE.MathUtils.lerp(b.y, state.y + 0.95, pull);
+          b.basePos.lerp(bikeWorld, pull);
+        }
+        if (Math.abs(state.s - b.s) > (magnetActive ? 2.4 : 1.85)) continue;
+        if (Math.abs(state.x - b.x) > (magnetActive ? 2.0 : 1.42)) continue;
+        if (!magnetActive && Math.abs(state.y + 0.85 - b.y) > 1.55) continue;
         b.collected = true; b.mesh.visible = false;
         state.bottles += 1;
         state.bottleCombo = Math.min(5, state.bottleCombo + 1);
@@ -466,7 +573,7 @@ async function bootstrap(): Promise<void> {
           const dx = Math.abs(state.x - obs.x);
           if (
             !obs.nearMissGiven &&
-            (obs.type === 'auto' || obs.type === 'truck') &&
+            (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'scooter') &&
             ds < obs.halfL + 0.5 &&
             dx > obs.halfW + BIKE_HALF_WIDTH &&
             dx < obs.halfW + BIKE_HALF_WIDTH + 1.35 &&
@@ -486,15 +593,20 @@ async function bootstrap(): Promise<void> {
               hud.showToast('SMASH! +120', 'boost', 0.7);
               const sf = world.spline.getFrame(obs.s);
               particles.burst(sf.pos.clone().addScaledVector(sf.right, obs.x).addScaledVector(sf.up, 0.9), 20, '#f5c84b', 10, 6, 0.55);
+            } else if (state.shieldActive) {
+              if (obs.type !== 'wall') { obs.smashed = true; if (obs.mesh) obs.mesh.visible = false; }
+              consumeShieldSave();
+              break;
             } else {
               triggerCrash();
               break;
             }
-          } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'tractor' || obs.type === 'barricade')) {
+          } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'scooter' || obs.type === 'tractor' || obs.type === 'barricade')) {
             obs.clearedGiven = true; addNitro(16); audio.bonus();
             if (obs.type === 'truck') { addScore(300); hud.showToast('TRUCK CLEARED! +300', 'bonus', 1.15); }
             else if (obs.type === 'tractor') { addScore(250); hud.showToast('TRACTOR CLEARED! +250', 'bonus', 1.15); }
             else if (obs.type === 'auto') { addScore(180); hud.showToast('AUTO CLEARED! +180', 'bonus', 0.95); }
+            else if (obs.type === 'scooter') { addScore(160); hud.showToast('SCOOTER CLEARED! +160', 'bonus', 0.9); }
             else { addScore(100); hud.showToast('CLEAN JUMP!', 'bonus', 0.7); }
           }
         }
@@ -577,8 +689,10 @@ async function bootstrap(): Promise<void> {
 
     const boosting = state.boostTimer > 0 || state.nitroActive > 0;
     if (state.mode !== 'crashed' && state.mode !== 'finished') {
-      player.updatePose(frameDt, state.steerTilt, state.vy, state.speed, state.squash, state.invulnTimer, state.mode === 'title', elapsed, boosting);
+      player.updatePose(frameDt, state.steerTilt, state.vy, state.speed, state.squash, state.invulnTimer, state.mode === 'title', elapsed, boosting, state.y);
     }
+    player.setShieldVisible(state.shieldActive, elapsed);
+    player.setMagnetVisible(state.magnetTimer > 0, elapsed);
 
     if (state.mode === 'playing') {
       const curId = world.getSegmentAt(state.s).id;
@@ -598,6 +712,7 @@ async function bootstrap(): Promise<void> {
       }
       hud.updateStats(state.timer, (state.s / world.trackLength) * 100, state.speed, boosting, state.nitroCharge);
       hud.setScoreCombo(state.score, state.bottleCombo);
+      hud.setPowerUps(state.magnetTimer, state.shieldActive);
     }
 
     player.shadowBlob.position.copy(pf.pos).addScaledVector(pf.right, state.x).addScaledVector(pf.up, 0.04);
@@ -657,6 +772,8 @@ async function bootstrap(): Promise<void> {
       s: Number(state.s.toFixed(2)), x: Number(state.x.toFixed(2)), y: Number(state.y.toFixed(2)),
       speed: Number(state.speed.toFixed(2)), bottles: state.bottles,
       score: Math.floor(state.score), combo: state.bottleCombo, nitro: Math.round(state.nitroCharge),
+      magnetTimer: Number(state.magnetTimer.toFixed(2)), shieldActive: state.shieldActive,
+      peakY: Number(state.peakY.toFixed(2)), stars: state.lastStars,
       livery: currentLivery, timer: Number(state.timer.toFixed(2)), quality, crashCount: state.crashCount
     }),
     start: () => startGame(false),
