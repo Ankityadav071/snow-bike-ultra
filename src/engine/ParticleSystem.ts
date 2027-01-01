@@ -38,7 +38,9 @@ export class ParticleSystem {
     }));
 
     const geo = new THREE.BufferGeometry();
-    this.posAttr = new THREE.BufferAttribute(new Float32Array(maxParticles * 3), 3);
+    const initPos = new Float32Array(maxParticles * 3);
+    for (let i = 0; i < maxParticles; i++) initPos[i * 3 + 1] = -999;
+    this.posAttr = new THREE.BufferAttribute(initPos, 3);
     this.colAttr = new THREE.BufferAttribute(new Float32Array(maxParticles * 3), 3);
     geo.setAttribute('position', this.posAttr);
     geo.setAttribute('color', this.colAttr);
