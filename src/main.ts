@@ -130,12 +130,12 @@ async function bootstrap(): Promise<void> {
 
     if (id === 'indian-subway') {
       scene.environment = sky.setTheme('indian-subway', pipeline.renderer);
-      scene.fog = new THREE.FogExp2('#a6c0db', 0.0014);
-      pipeline.sunLight.color.set('#fff0cf');
-      pipeline.sunLight.intensity = 2.45;
-      pipeline.bloomPass.strength = 0.16;
+      scene.fog = new THREE.FogExp2('#98b4cf', 0.00105);
+      pipeline.sunLight.color.set('#ffe0ae');
+      pipeline.sunLight.intensity = 2.85;
+      pipeline.bloomPass.strength = quality === 'ultra' ? 0.22 : 0.16;
       particles.snowfall.visible = false;
-      (trail.mesh.material as THREE.MeshBasicMaterial).opacity = 0.12;
+      trail.mesh.visible = false;
 
       spline = new TrackSpline(SUBWAY_CONTROL_PTS, SUBWAY_TOTAL);
       trackLength = SUBWAY_LENGTH;
@@ -155,6 +155,7 @@ async function bootstrap(): Promise<void> {
       pipeline.sunLight.intensity = 2.45;
       pipeline.bloomPass.strength = quality === 'ultra' ? 0.34 : 0.22;
       particles.snowfall.visible = true;
+      trail.mesh.visible = true;
       (trail.mesh.material as THREE.MeshBasicMaterial).opacity = 0.52;
 
       spline = new TrackSpline(lv.controlPoints, lv.trackLength + lv.runoutLength);
@@ -630,26 +631,41 @@ async function bootstrap(): Promise<void> {
     pipeline.sunLight.target.updateMatrixWorld();
 
     const isSubway = activeLevel === 'indian-subway';
-    const backDist = state.mode === 'title' ? (isSubway ? 8.2 : 5.6) : (isSubway ? 9.0 : 6.6) + Math.max(0, state.speed - baseSpeed) * 0.06;
-    const camHeight = state.mode === 'title' ? (isSubway ? 5.15 : 2.65) : (isSubway ? 5.45 : 3.2) + state.y * 0.28;
-    const lookAhead = state.mode === 'title' ? 36 : 26 + state.speed * 0.16;
+    const backDist = state.mode === 'title'
+      ? (isSubway ? 8.2 : 5.6)
+      : (isSubway ? 8.5 : 6.6) + Math.max(0, state.speed - baseSpeed) * 0.05;
+    const camHeight = state.mode === 'title'
+      ? (isSubway ? 4.85 : 2.65)
+      : (isSubway ? 5.1 : 3.2) + state.y * 0.28;
+    const lookAhead = state.mode === 'title' ? 36 : 29 + state.speed * 0.14;
     const fAhead = spline.getFrame(Math.min(totalLen, state.s + lookAhead));
 
+    // Portrait-safe tight lateral tracking: keeps bike dead-center even on outer roads (±12.6)
+    // AND keeps camera completely clear of steel gantry columns (±8.55) & Track 0/3 trains (±7.52)!
+    const camFollow = isSubway ? 0.90 : 0.78;
+    const lookFollow = isSubway ? 0.86 : 0.56;
     const targetPos = pf.pos.clone()
       .addScaledVector(pf.fwd, -backDist)
-      .addScaledVector(pf.right, state.x * (isSubway ? 0.52 : 0.72))
+      .addScaledVector(pf.right, state.x * camFollow)
       .addScaledVector(pf.up, camHeight);
     const targetLook = fAhead.pos.clone()
-      .addScaledVector(fAhead.right, state.x * (isSubway ? 0.36 : 0.45))
-      .addScaledVector(fAhead.up, isSubway ? 1.9 + state.y * 0.22 : 1.45 + state.y * 0.25);
+      .addScaledVector(fAhead.right, state.x * lookFollow)
+      .addScaledVector(fAhead.up, isSubway ? 1.85 + state.y * 0.22 : 1.45 + state.y * 0.25);
 
     if (!camInit) { camPos.copy(targetPos); camLook.copy(targetLook); camInit = true; }
     else {
-      camPos.lerp(targetPos, 1 - Math.exp(-10.5 * frameDt));
-      camLook.lerp(targetLook, 1 - Math.exp(-12.5 * frameDt));
+      // Extra snappy follow so fast swipes never lag the bike outside the portrait edges
+      const posK = 1 - Math.exp(-15.5 * frameDt);
+      const lookK = 1 - Math.exp(-17.0 * frameDt);
+      camPos.lerp(targetPos, posK);
+      camLook.lerp(targetLook, lookK);
     }
 
-    const shake = state.shakeTimer > 0 ? state.shakeTimer * 0.65 : 0;
+    // Subtle camera shudder when an express train rushes closely past adjacent track
+    const nearTrain = isSubway && state.mode === 'playing' && subwayWorld
+      ? subwayWorld.trains.some((tr) => tr.s - state.s < 8 && tr.s + tr.length - state.s > -4 && Math.abs(tr.x - state.x) < 4.5)
+      : false;
+    const shake = (state.shakeTimer > 0 ? state.shakeTimer * 0.65 : 0) + (nearTrain ? 0.055 : 0);
     if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - frameDt);
     camera.position.copy(camPos);
     if (shake > 0) {
@@ -658,13 +674,14 @@ async function bootstrap(): Promise<void> {
     }
     camera.lookAt(camLook);
 
-    const desiredRoll = -state.steerTilt * 0.045 + pf.bank * 0.25;
+    const desiredRoll = -state.steerTilt * 0.048 + pf.bank * 0.24;
     state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, desiredRoll, 1 - Math.exp(-9 * frameDt));
     camera.rotateZ(state.smoothRoll);
 
+    const baseFov = isSubway ? 66 : 62;
     const targetFov = state.mode === 'playing'
-      ? 62 + Math.max(0, (state.speed - baseSpeed) * 0.78) + (state.boostTimer > 0 ? 5.5 : 0)
-      : 59;
+      ? baseFov + Math.max(0, (state.speed - baseSpeed) * 0.58) + (state.boostTimer > 0 ? 5.5 : 0)
+      : (isSubway ? 63 : 59);
     if (Math.abs(camera.fov - targetFov) > 0.04) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * frameDt));
       camera.updateProjectionMatrix();
@@ -689,7 +706,8 @@ async function bootstrap(): Promise<void> {
       timer: Number(state.timer.toFixed(2)), quality
     }),
     start: startGame,
-    switchLevel
+    switchLevel,
+    setX: (x: number) => { state.targetX = Math.max(-limitX, Math.min(limitX, x)); state.x = state.targetX; state.vx = 0; }
   };
 
   requestAnimationFrame(loop);

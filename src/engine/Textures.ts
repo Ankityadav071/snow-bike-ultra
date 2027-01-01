@@ -41,6 +41,11 @@ export interface PBRTextureSet {
   stationDadar: THREE.Texture;
   stationRajiv: THREE.Texture;
   steelTruss: THREE.Texture;
+  // v3 photorealistic railway upgrades
+  rajdhaniSide: THREE.Texture;
+  warningChevron: THREE.Texture;
+  billboardMetro: THREE.Texture;
+  billboardChai: THREE.Texture;
 }
 
 function loadTex(
@@ -91,7 +96,8 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     concreteAlbedo, concreteNormal,
     indianCoachBlue, vandeBharatSide,
     facadeOchre, facadeTerracotta, facadeTeal,
-    neemFoliage, stationDadar, stationRajiv, steelTruss
+    neemFoliage, stationDadar, stationRajiv, steelTruss,
+    rajdhaniSide, warningChevron, billboardMetro, billboardChai
   ] = await Promise.all([
     loadTex(loader, 'snow_albedo.png', true, aniso, 2, 74),
     loadTex(loader, 'snow_normal.png', false, aniso, 2, 74),
@@ -117,10 +123,10 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     loadTex(loader, 'finish_check_albedo.png', true, aniso, 1, 1),
     loadTex(loader, 'spruce_branch_rgba.png', true, aniso, 1, 1, true, true),
     loadTex(loader, 'particle_puff.png', true, 1, 1, 1, true, true),
-    loadTex(loader, 'asphalt_albedo.png', true, aniso, 1, 90, true),
-    loadTex(loader, 'asphalt_normal.png', false, aniso, 1, 90, true),
-    loadTex(loader, 'ballast_albedo.png', true, aniso, 4, 105),
-    loadTex(loader, 'ballast_normal.png', false, aniso, 4, 105),
+    loadTex(loader, 'asphalt_albedo.png', true, aniso, 1, 110, true),
+    loadTex(loader, 'asphalt_normal.png', false, aniso, 1, 110, true),
+    loadTex(loader, 'ballast_albedo.png', true, aniso, 1, 155, true),
+    loadTex(loader, 'ballast_normal.png', false, aniso, 1, 155, true),
     loadTex(loader, 'concrete_albedo.png', true, aniso, 2, 1),
     loadTex(loader, 'concrete_normal.png', false, aniso, 2, 1),
     loadTex(loader, 'indian_coach_blue.png', true, aniso, 1, 1, true, true),
@@ -131,7 +137,11 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     loadTex(loader, 'neem_foliage_rgba.png', true, aniso, 1, 1, true, true),
     loadTex(loader, 'station_dadar.png', true, aniso, 1, 1, true, true),
     loadTex(loader, 'station_rajiv.png', true, aniso, 1, 1, true, true),
-    loadTex(loader, 'steel_truss_rgba.png', true, aniso, 3, 1, false, true)
+    loadTex(loader, 'steel_truss_rgba.png', true, aniso, 3, 1, false, true),
+    loadTex(loader, 'rajdhani_side.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'warning_chevron_rgba.png', true, aniso, 1, 3, true, false),
+    loadTex(loader, 'billboard_metro.png', true, aniso, 1, 1, true, true),
+    loadTex(loader, 'billboard_chai.png', true, aniso, 1, 1, true, true)
   ]);
 
   return {
@@ -150,6 +160,7 @@ export async function loadAllTextures(renderer: THREE.WebGLRenderer): Promise<PB
     concreteAlbedo, concreteNormal,
     indianCoachBlue, vandeBharatSide,
     facadeOchre, facadeTerracotta, facadeTeal,
-    neemFoliage, stationDadar, stationRajiv, steelTruss
+    neemFoliage, stationDadar, stationRajiv, steelTruss,
+    rajdhaniSide, warningChevron, billboardMetro, billboardChai
   };
 }

@@ -25,14 +25,14 @@ export function createPhysicalSky(initialTheme: SkyTheme = 'snow'): SkySystem {
 
   function applyThemeColors(theme: SkyTheme): void {
     if (theme === 'indian-subway') {
-      // Rich vibrant cinematic Indian afternoon sky (high contrast against trains & colorful city!)
-      sunDirection.set(0.55, 0.42, -0.72).normalize();
+      // Dramatic golden-hour 3/4 cross-lit Indian sky (vibrant blue overhead + warm peach horizon!)
+      sunDirection.set(0.76, 0.34, -0.55).normalize();
       uniforms.uSunDir.value.copy(sunDirection);
-      uniforms.uZenith.value.setRGB(0.03, 0.17, 0.56);
-      uniforms.uMidSky.value.setRGB(0.11, 0.38, 0.80);
-      uniforms.uHorizon.value.setRGB(0.66, 0.78, 0.90);
-      uniforms.uSunWarm.value.setRGB(1.18, 0.86, 0.52);
-      uniforms.uBounce.value.setRGB(0.28, 0.30, 0.34);
+      uniforms.uZenith.value.setRGB(0.02, 0.14, 0.54);
+      uniforms.uMidSky.value.setRGB(0.07, 0.34, 0.78);
+      uniforms.uHorizon.value.setRGB(0.78, 0.68, 0.56);
+      uniforms.uSunWarm.value.setRGB(1.35, 0.86, 0.42);
+      uniforms.uBounce.value.setRGB(0.22, 0.24, 0.28);
     } else {
       sunDirection.set(0.58, 0.34, -0.74).normalize();
       uniforms.uSunDir.value.copy(sunDirection);
@@ -100,27 +100,27 @@ export function createPhysicalSky(initialTheme: SkyTheme = 'snow'): SkySystem {
         float elev = clamp(dir.y, -1.0, 1.0);
         float up = max(elev, 0.0);
 
-        vec3 sky = mix(uHorizon, uMidSky, pow(up, 0.3));
-        sky = mix(sky, uZenith, pow(up, 0.95));
+        vec3 sky = mix(uHorizon, uMidSky, pow(up, 0.24));
+        sky = mix(sky, uZenith, pow(up, 0.88));
 
         float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
-        sky += uSunWarm * pow(sunCos, 5.5) * 0.32 * (1.0 - up * 0.4);
-        sky += uSunWarm * pow(sunCos, 90.0) * 0.95;
+        sky += uSunWarm * pow(sunCos, 6.0) * 0.26 * (1.0 - up * 0.45);
+        sky += uSunWarm * pow(sunCos, 96.0) * 0.95;
         float sunDisc = smoothstep(0.9985, 0.9996, sunCos);
-        sky += vec3(3.8, 2.9, 2.0) * sunDisc;
+        sky += vec3(3.6, 2.7, 1.8) * sunDisc;
 
-        if (elev > 0.025) {
-          vec2 cUv = dir.xz / (elev + 0.13);
+        if (elev > 0.03) {
+          vec2 cUv = dir.xz / (elev + 0.14);
           vec2 drift = vec2(uTime * 0.012, -uTime * 0.008);
-          float c1 = fbm(cUv * 0.78 + drift);
-          float c2 = fbm(cUv * 1.65 - drift * 0.5);
-          float cloudDensity = smoothstep(0.45, 0.74, c1 * 0.72 + c2 * 0.28);
-          cloudDensity *= smoothstep(0.025, 0.18, elev) * 0.82;
+          float c1 = fbm(cUv * 0.82 + drift);
+          float c2 = fbm(cUv * 1.72 - drift * 0.5);
+          float cloudDensity = smoothstep(0.50, 0.78, c1 * 0.72 + c2 * 0.28);
+          cloudDensity *= smoothstep(0.03, 0.16, elev) * 0.74;
           float silver = pow(sunCos, 5.0) * 0.55;
-          vec3 cloudShadow = mix(uMidSky, uZenith, 0.35) * 0.95;
-          vec3 cloudLit = mix(vec3(1.0, 0.97, 0.93), uSunWarm, 0.35) + uSunWarm * silver * 0.3;
-          float litFactor = smoothstep(0.32, 0.70, fbm(cUv * 0.78 + drift + uSunDir.xz * 0.08));
-          sky = mix(sky, mix(cloudShadow, cloudLit, litFactor * 0.7 + 0.3), cloudDensity);
+          vec3 cloudShadow = mix(uMidSky, uZenith, 0.35) * 0.88;
+          vec3 cloudLit = mix(vec3(1.0, 0.95, 0.88), uSunWarm, 0.42) + uSunWarm * silver * 0.32;
+          float litFactor = smoothstep(0.30, 0.68, fbm(cUv * 0.82 + drift + uSunDir.xz * 0.08));
+          sky = mix(sky, mix(cloudShadow, cloudLit, litFactor * 0.72 + 0.28), cloudDensity);
         }
 
         if (elev < 0.0) {
