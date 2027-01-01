@@ -15,7 +15,7 @@ export type BiomeId =
   | 'mountain'
   | 'snow';
 
-export type LevelId = 1 | 2 | 3;
+export type LevelId = 1 | 2 | 3 | 4;
 
 export interface LevelMeta {
   id: LevelId;
@@ -25,6 +25,11 @@ export interface LevelMeta {
   subtitle: string;
   trackLength: number;
   biomes: BiomeId[];
+  isEndless?: boolean;
+  actTag?: string;
+  bossName?: string;
+  introLine?: string;
+  bossLine?: string;
 }
 
 export const LEVEL_METAS: LevelMeta[] = [
@@ -32,28 +37,50 @@ export const LEVEL_METAS: LevelMeta[] = [
     id: 1,
     shortLabel: 'LVL 1',
     title: 'DILLI TO<br/>HIMALAYA',
-    badge: 'Level 1 · 5 Biomes',
+    badge: 'Act 1 · Rescue Meera',
     subtitle: 'Delhi → Farms → Temples → Mountains → Snow',
     trackLength: 2600,
-    biomes: ['delhi', 'farm', 'temple', 'mountain', 'snow']
+    biomes: ['delhi', 'farm', 'temple', 'mountain', 'snow'],
+    actTag: 'ACT 1',
+    bossName: 'BHOOT BIKER',
+    introLine: 'DON BHAIRAVA: "Meera mere paas hai… Himalaya aa ke le ja!"',
+    bossLine: 'BHOOT BIKER: "Ruk ja! Yeh highway tera aakhri safar hai!"'
   },
   {
     id: 2,
     shortLabel: 'LVL 2',
     title: 'DESERT TO<br/>MONSOON',
-    badge: 'Level 2 · 3 New Biomes',
+    badge: 'Act 2 · The Chase',
     subtitle: 'Thar Desert → Goa Coast → Monsoon Ghats',
     trackLength: 2100,
-    biomes: ['desert', 'coastal', 'monsoon']
+    biomes: ['desert', 'coastal', 'monsoon'],
+    actTag: 'ACT 2',
+    bossName: 'CHAKRA DON',
+    introLine: 'MEERA: "Thar se Goa le ja rahe hain… jaldi aao!"',
+    bossLine: 'CHAKRA DON: "Toofan mein mere samne tik nahi payega!"'
   },
   {
     id: 3,
     shortLabel: 'LVL 3',
     title: 'GRAND<br/>BHARAT',
-    badge: 'Level 3 · All 8 Biomes',
+    badge: 'Final Act · Save Meera',
     subtitle: 'Delhi → Thar → Farms → Goa → Temples → Ghats → Snow',
     trackLength: 4000,
-    biomes: ['delhi', 'desert', 'farm', 'coastal', 'temple', 'monsoon', 'mountain', 'snow']
+    biomes: ['delhi', 'desert', 'farm', 'coastal', 'temple', 'monsoon', 'mountain', 'snow'],
+    actTag: 'FINAL ACT',
+    bossName: 'DON BHAIRAVA',
+    introLine: 'MEERA: "Aakhri jung hai… Bhairava ko tod do!"',
+    bossLine: 'DON BHAIRAVA: "Aaj ya tu bachega… ya meri duniya!"'
+  },
+  {
+    id: 4,
+    shortLabel: '∞ LOOP',
+    title: 'ENDLESS<br/>HIGHWAY',
+    badge: '∞ Loop · 8 Biomes',
+    subtitle: 'Infinite India Circuit · 3 Hearts · Speed Escalates',
+    trackLength: 4000,
+    biomes: ['delhi', 'desert', 'farm', 'coastal', 'temple', 'monsoon', 'mountain', 'snow'],
+    isEndless: true
   }
 ];
 
@@ -157,7 +184,7 @@ export interface JourneyObstacle {
   halfW: number;
   halfL: number;
   clearH: number;
-  type: 'auto' | 'truck' | 'scooter' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
+  type: 'auto' | 'truck' | 'scooter' | 'zombie' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
   clearedGiven?: boolean;
   nearMissGiven?: boolean;
   smashed?: boolean;
@@ -169,6 +196,23 @@ export interface JourneyObstacle {
   minS?: number;
   maxS?: number;
   dodgeTilt?: number;
+}
+
+export interface JourneyBoss {
+  name: string;
+  mesh: THREE.Group;
+  beaconMat: THREE.MeshBasicMaterial;
+  startS: number;
+  endS: number;
+  x: number;
+  targetX: number;
+  hp: number;
+  maxHp: number;
+  active: boolean;
+  defeated: boolean;
+  hitFlash: number;
+  taunt66: boolean;
+  taunt33: boolean;
 }
 
 export interface JourneyBottle {
@@ -206,6 +250,7 @@ export interface JourneyCheckpoint {
 
 export interface JourneyWorld {
   level: LevelMeta;
+  isEndless: boolean;
   trackLength: number;
   totalLength: number;
   segments: BiomeSegment[];
@@ -219,6 +264,7 @@ export interface JourneyWorld {
   bottles: JourneyBottle[];
   powerups: JourneyPowerUp[];
   checkpoints: JourneyCheckpoint[];
+  boss?: JourneyBoss;
   riverRanges: { start: number; end: number }[];
   barnRanges: { s: number }[];
   getSegmentAt(s: number): BiomeSegment;
@@ -265,6 +311,24 @@ function buildSplineControlPoints(totalLength: number, seed: number): THREE.Vect
       else if (u < 0.72) y = -7 + (u - 0.45) * 66 + Math.sin(u * 22) * 2.8;
       else y = 10 + (1 - u) * 28 - (u - 0.72) * 110;
     }
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  return pts;
+}
+
+/**
+ * Wide, non-self-intersecting closed scenic loop (circumference ~4000m) for Endless Mode!
+ */
+function buildEndlessControlPoints(): THREE.Vector3[] {
+  const pts: THREE.Vector3[] = [];
+  const count = 24;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    // Gentle organic kidney/oval wobble so curves feel like a real highway without kinks
+    const r = 636 + Math.sin(a * 3) * 38 + Math.cos(a * 2) * 26;
+    const x = Math.cos(a) * r;
+    const z = -Math.sin(a) * r;
+    const y = Math.sin(a * 2) * 9 + Math.cos(a * 4) * 3.5;
     pts.push(new THREE.Vector3(x, y, z));
   }
   return pts;
@@ -761,6 +825,231 @@ function buildOverheadWires(spline: TrackSpline, start: number, end: number, hal
   return g;
 }
 
+/**
+ * Authentic roadside Indian SHARMA DHABA · CHAI stall with striped awning & warm glowing lantern
+ */
+function createChaiDhaba(matWood: THREE.MeshStandardMaterial, matLamp: THREE.MeshBasicMaterial): THREE.Group {
+  const g = new THREE.Group();
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#c8341c'; ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = '#ffd24d'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 248, 56);
+  ctx.fillStyle = '#fff5d6'; ctx.font = 'bold 21px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('SHARMA DHABA · CHAI', 128, 34);
+  const signTex = new THREE.CanvasTexture(c); signTex.colorSpace = THREE.SRGBColorSpace;
+  const matSign = new THREE.MeshStandardMaterial({ map: signTex, emissive: '#5a1608', emissiveIntensity: 0.35, roughness: 0.6 });
+  const matAwning = new THREE.MeshStandardMaterial({ color: '#e66c1a', roughness: 0.72 });
+  const matAwning2 = new THREE.MeshStandardMaterial({ color: '#f5e6bd', roughness: 0.78 });
+  const matStool = new THREE.MeshStandardMaterial({ color: '#1b6dc8', roughness: 0.55 });
+
+  // Counter & back wall
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.2, 1.4), matWood);
+  counter.position.set(0, 0.6, 0.7); counter.castShadow = true; counter.receiveShadow = true; g.add(counter);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.8, 3.2, 0.4), matAwning2);
+  backWall.position.set(0, 1.6, -1.2); backWall.castShadow = true; g.add(backWall);
+  // 4 bamboo corner poles
+  [[-2.7, -1.1], [2.7, -1.1], [-2.7, 1.25], [2.7, 1.25]].forEach(([px, pz]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.3, 6), matWood);
+    p.position.set(px, 1.65, pz); g.add(p);
+  });
+  // Striped corrugated awning roof
+  for (let i = 0; i < 6; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.14, 3.2), i % 2 === 0 ? matAwning : matAwning2);
+    slat.position.set(-2.55 + i * 1.02, 3.32, 0.1); slat.rotation.x = 0.14; slat.castShadow = true; g.add(slat);
+  }
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.0, 0.14), matSign);
+  sign.position.set(0, 3.92, 1.45); g.add(sign);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), matLamp);
+  bulb.position.set(0, 2.95, 1.22); g.add(bulb);
+  // Roadside plastic stools
+  [-1.5, 1.5].forEach((sx) => {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.56, 8), matStool);
+    s.position.set(sx, 0.28, 2.05); g.add(s);
+  });
+  return g;
+}
+
+/**
+ * Iconic colorful Himalayan Prayer Flags draped across mountain & snow passes
+ */
+function buildPrayerFlags(spline: TrackSpline, sList: number[], halfW: number, matCable: THREE.MeshStandardMaterial): THREE.Group {
+  const g = new THREE.Group();
+  if (sList.length === 0) return g;
+  const colors = ['#1e6fd9', '#f2f5f8', '#dc2f2f', '#1fb25a', '#f5c623'];
+  const mats = colors.map((col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.78, side: THREE.DoubleSide }));
+  const triGeo = new THREE.ConeGeometry(0.32, 0.62, 3);
+  triGeo.rotateX(Math.PI);
+  triGeo.scale(1.0, 1.0, 0.12);
+  const flagsPerStrand = 15;
+  const dummy = new THREE.Object3D();
+
+  for (const s of sList) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < flagsPerStrand; i++) {
+      const t = i / (flagsPerStrand - 1);
+      const x = (t - 0.5) * 2 * (halfW + 1.0);
+      const y = 7.6 - Math.sin(t * Math.PI) * 1.35;
+      pts.push(new THREE.Vector3(x, y, 0));
+      const f = new THREE.Mesh(triGeo, mats[i % mats.length]);
+      spline.place(dummy, s, x, y - 0.3);
+      f.position.copy(dummy.position);
+      f.quaternion.copy(dummy.quaternion);
+      f.rotateZ(Math.sin(s + i) * 0.12);
+      g.add(f);
+    }
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.032, 4, false), matCable);
+    spline.place(wire, s, 0, 0);
+    g.add(wire);
+  }
+  return g;
+}
+
+/**
+ * Painted yellow-and-white warning chevron / zebra bars flat on road ahead of obstacles/ramps
+ */
+function createWarningStrip(width = 3.6): THREE.Mesh {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 64);
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(245, 200, 62, 0.72)' : 'rgba(242, 245, 248, 0.68)';
+    ctx.fillRect(i * 44, 6, 28, 52);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, 1.35),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  return mesh;
+}
+
+/**
+ * Sculpted Monster Zombie road-blocker with glowing eyes & swaying raised arms
+ */
+function createZombie(matShadow: THREE.MeshBasicMaterial, variant = 0): THREE.Group {
+  const g = new THREE.Group();
+  const skinColor = variant % 2 === 0 ? '#5c7f52' : '#4a6b58';
+  const clothColor = variant % 2 === 0 ? '#3a2b3d' : '#4c332b';
+  const matSkin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.88 });
+  const matCloth = new THREE.MeshStandardMaterial({ color: clothColor, roughness: 0.94 });
+  const matEye = new THREE.MeshBasicMaterial({ color: variant % 2 === 0 ? new THREE.Color(0.8, 3.0, 0.9) : new THREE.Color(3.0, 0.4, 0.3) });
+
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), matShadow);
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; g.add(sh);
+
+  const legGeo = new THREE.CapsuleGeometry(0.11, 0.48, 5, 8);
+  [-0.18, 0.18].forEach((lx) => {
+    const leg = new THREE.Mesh(legGeo, matCloth); leg.position.set(lx, 0.42, 0); leg.castShadow = true; g.add(leg);
+  });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.42, 6, 10), matCloth);
+  torso.position.set(0, 1.06, -0.05); torso.rotation.x = 0.24; torso.castShadow = true; g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), matSkin);
+  head.position.set(0, 1.56, -0.14); head.castShadow = true; g.add(head);
+  // Glowing zombie eyes facing player (+Z)
+  [-0.075, 0.075].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 6), matEye);
+    eye.position.set(ex, 1.58, 0.045); g.add(eye);
+  });
+  // Raised outstretched menacing arms
+  [-0.3, 0.3].forEach((ax, idx) => {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.44, 5, 8), matSkin);
+    arm.position.set(ax, 1.24, 0.22); arm.rotation.x = Math.PI * 0.42 + (idx === 0 ? -0.18 : 0.12);
+    arm.castShadow = true; g.add(arm);
+  });
+  g.scale.setScalar(1.08);
+  return g;
+}
+
+/**
+ * South-Cinema Villain Boss Armored Monster SUV ("Bhoot Biker" / "Chakra Don" / "Don Bhairava")
+ */
+function createBossSUV(accentColor = '#e62a2a'): { mesh: THREE.Group; beaconMat: THREE.MeshBasicMaterial } {
+  const g = new THREE.Group();
+  const matArmor = new THREE.MeshPhysicalMaterial({ color: '#11141a', roughness: 0.28, metalness: 0.72, clearcoat: 0.9, envMapIntensity: 1.6 });
+  const matGold = new THREE.MeshStandardMaterial({ color: '#f0b826', roughness: 0.24, metalness: 0.88 });
+  const matGlass = new THREE.MeshPhysicalMaterial({ color: '#450e12', roughness: 0.1, metalness: 0.8, clearcoat: 1.0 });
+  const matRubber = new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.92 });
+  const matRed = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.3, 0.25) });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.45, 0.2) });
+  const matTrim = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.35, metalness: 0.4 });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.95, 1.08, 5.4), matArmor);
+  chassis.position.set(0, 1.06, 0); chassis.castShadow = true; chassis.receiveShadow = true; g.add(chassis);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.95, 3.0), matArmor);
+  cabin.position.set(0, 1.98, 0.25); cabin.castShadow = true; g.add(cabin);
+  const rearWin = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.56, 0.12), matGlass);
+  rearWin.position.set(0, 2.02, 1.76); g.add(rearWin);
+  // Racing stripes & menacing golden bullbar spikes on rear facing the chasing hero
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 5.46), matTrim);
+  stripe.position.set(0, 1.62, 0); g.add(stripe);
+  const rearBar = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.32, 0.28), matGold);
+  rearBar.position.set(0, 0.72, 2.75); g.add(rearBar);
+  [-1.2, -0.4, 0.4, 1.2].forEach((sx) => {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 6), matGold);
+    spike.rotation.x = Math.PI / 2; spike.position.set(sx, 0.74, 3.02); g.add(spike);
+  });
+  // Twin glowing red taillight bars + roof siren/beacon
+  [-0.95, 0.95].forEach((tx) => {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.12), matRed);
+    tl.position.set(tx, 1.22, 2.72); g.add(tl);
+  });
+  const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 0.36), beaconMat);
+  beacon.position.set(0, 2.58, 0.25); g.add(beacon);
+
+  const wGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.48, 16); wGeo.rotateZ(Math.PI / 2);
+  const rGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.5, 10); rGeo.rotateZ(Math.PI / 2);
+  for (const wz of [-1.72, 1.72]) {
+    for (const wx of [-1.52, 1.52]) {
+      const w = new THREE.Mesh(wGeo, matRubber); w.position.set(wx, 0.58, wz); w.castShadow = true; g.add(w);
+      const r = new THREE.Mesh(rGeo, matGold); r.position.set(wx, 0.58, wz); g.add(r);
+    }
+  }
+  return { mesh: g, beaconMat };
+}
+
+/**
+ * Stylized Saffron-Gold Rescue Figure ("Meera") waving beside the Story Finish Rescue Arch!
+ */
+function createMeera(): THREE.Group {
+  const g = new THREE.Group();
+  const matSari = new THREE.MeshPhysicalMaterial({ color: '#f5a623', emissive: '#a85a08', emissiveIntensity: 0.35, roughness: 0.45, clearcoat: 0.6 });
+  const matBlouse = new THREE.MeshStandardMaterial({ color: '#e62e5c', emissive: '#78102b', emissiveIntensity: 0.32, roughness: 0.55 });
+  const matSkin = new THREE.MeshStandardMaterial({ color: '#d89b72', roughness: 0.7 });
+  const matHair = new THREE.MeshStandardMaterial({ color: '#1b1718', roughness: 0.85 });
+  const matGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.9, 0.7), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+
+  // Flowing skirt base (flat top meets waist seamlessly)
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.46, 0.96, 14), matSari);
+  skirt.position.y = 0.48; skirt.castShadow = true; g.add(skirt);
+  // Connected waist & upper blouse/shoulders
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.28, 6, 12), matBlouse);
+  torso.position.y = 1.14; torso.castShadow = true; g.add(torso);
+  // Diagonal dupatta sash draped across shoulder
+  const sash = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 6, 14), matSari);
+  sash.rotation.set(Math.PI / 2 - 0.55, 0.3, 0.25); sash.position.set(0.02, 1.18, 0.04); g.add(sash);
+  // Connected neck + head + hair
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.16, 8), matSkin);
+  neck.position.set(0, 1.44, 0); g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.185, 14, 12), matSkin);
+  head.position.set(0, 1.62, 0); head.castShadow = true; g.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), matHair);
+  hair.position.set(0, 1.66, -0.02); g.add(hair);
+  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), matHair);
+  bun.position.set(0, 1.56, -0.19); g.add(bun);
+  // Connected resting left arm + waving right arm
+  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 8), matSkin);
+  leftArm.position.set(-0.24, 1.12, 0); leftArm.rotation.z = 0.24; g.add(leftArm);
+  const waveArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.44, 4, 8), matSkin);
+  waveArm.position.set(0.29, 1.42, 0.02); waveArm.rotation.z = -0.58; g.add(waveArm);
+  // Warm golden beacon halo on ground
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.88, 24), matGlow);
+  halo.rotation.x = -Math.PI / 2; halo.position.y = 0.08; g.add(halo);
+  g.scale.setScalar(1.32);
+  return g;
+}
+
 function createTempleTower(matStone: THREE.MeshStandardMaterial, matGold: THREE.MeshStandardMaterial, matGlow: THREE.MeshBasicMaterial, scale = 1): THREE.Group {
   const g = new THREE.Group();
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.2, 9.6), matStone); plinth.position.y = 1.1; plinth.castShadow = true; plinth.receiveShadow = true; g.add(plinth);
@@ -1007,8 +1296,9 @@ function createAmbientPetals(count = 160): { points: THREE.Points; uniforms: { u
 
 export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, sunDir: THREE.Vector3): JourneyWorld {
   const level = LEVEL_METAS.find((m) => m.id === levelId) ?? LEVEL_METAS[0];
+  const isEndless = Boolean(level.isEndless);
   const trackLength = level.trackLength;
-  const totalLength = trackLength + RUNOUT_LENGTH;
+  const totalLength = isEndless ? trackLength : trackLength + RUNOUT_LENGTH;
   const segLen = trackLength / level.biomes.length;
   const segments: BiomeSegment[] = level.biomes.map((id, i) => ({
     id,
@@ -1018,22 +1308,28 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   }));
 
   const getSegmentAt = (s: number): BiomeSegment => {
-    for (let i = 0; i < segments.length; i++) if (s < segments[i].end) return segments[i];
+    const ss = isEndless ? ((s % trackLength) + trackLength) % trackLength : s;
+    for (let i = 0; i < segments.length; i++) if (ss < segments[i].end) return segments[i];
     return segments[segments.length - 1];
   };
 
   const getBlendedAtmosphere = (s: number) => {
+    const ss = isEndless ? ((s % trackLength) + trackLength) % trackLength : s;
     let idx = segments.length - 1;
     for (let i = 0; i < segments.length; i++) {
-      if (s < segments[i].end) { idx = i; break; }
+      if (ss < segments[i].end) { idx = i; break; }
     }
     const cur = segments[idx].palette;
     let next = cur;
     let t = 0;
     const blendW = 90;
-    if (idx < segments.length - 1 && s > segments[idx].end - blendW) {
+    if (idx < segments.length - 1 && ss > segments[idx].end - blendW) {
       next = segments[idx + 1].palette;
-      t = THREE.MathUtils.smoothstep(s, segments[idx].end - blendW, segments[idx].end);
+      t = THREE.MathUtils.smoothstep(ss, segments[idx].end - blendW, segments[idx].end);
+    } else if (isEndless && idx === segments.length - 1 && ss > segments[idx].end - blendW) {
+      // Seamless Snow Night -> Delhi Morning wrap around the closed loop!
+      next = segments[0].palette;
+      t = THREE.MathUtils.smoothstep(ss, segments[idx].end - blendW, segments[idx].end);
     }
     return {
       biome: cur,
@@ -1054,7 +1350,9 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   };
 
   const group = new THREE.Group();
-  const spline = new TrackSpline(buildSplineControlPoints(totalLength, levelId), totalLength);
+  const spline = isEndless
+    ? new TrackSpline(buildEndlessControlPoints(), totalLength, true)
+    : new TrackSpline(buildSplineControlPoints(totalLength, levelId), totalLength, false);
   const factory = new AssetsFactory(textures, sunDir);
   const water = createWaterMaterial(sunDir);
   const hw = TRACK_HALF_WIDTH;
@@ -1136,7 +1434,18 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   const palmPlacements: { matrix: THREE.Matrix4; seed: number }[] = [];
   const sprucePlacements: { matrix: THREE.Matrix4; seed: number }[] = [];
   const festoonList: number[] = [];
+  const prayerFlagList: number[] = [];
   const dummy = new THREE.Object3D();
+  const baseWarningStrip = createWarningStrip(3.6);
+  const placeWarningStrip = (s: number, x: number) => {
+    const strip = baseWarningStrip.clone();
+    const f = spline.getFrame(s);
+    strip.position.copy(f.pos).addScaledVector(f.right, x).addScaledVector(f.up, 0.04);
+    const m = new THREE.Matrix4().makeBasis(f.right, f.up, f.fwd.clone().negate());
+    strip.quaternion.setFromRotationMatrix(m);
+    strip.rotateX(-Math.PI / 2);
+    group.add(strip);
+  };
 
   const pushCone = (s: number, x: number) => {
     spline.place(dummy, s, x, 0.02);
@@ -1178,14 +1487,21 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     const mesh = factory.createBoostRamp(width, length, height);
     spline.place(mesh, s, x, 0); group.add(mesh);
     ramps.push({ s, x, width, length, height, launchVy, halfW: width * 0.56, triggered: false, label });
-    // Leading reflective cones framing the ramp approach for unmistakable sightlines
+    // Leading reflective cones & painted strip framing the ramp approach for unmistakable sightlines
     pushCone(s - length * 0.5 - 3.6, x - width * 0.58);
     pushCone(s - length * 0.5 - 3.6, x + width * 0.58);
+    placeWarningStrip(s - length * 0.5 - 1.8, x);
   };
   const addAuto = (s: number, x: number, moveSpeed = 0, minS = 0, maxS = trackLength) => {
     const auto = createAutoRickshaw(autoMats);
     spline.place(auto, s, x, 0); group.add(auto);
     obstacles.push({ s, x, halfW: 0.92, halfL: 1.55, clearH: 2.02, type: 'auto', mesh: auto, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0 });
+  };
+  let zombieIdx = 0;
+  const addZombie = (s: number, x: number) => {
+    const z = createZombie(autoMats.matShadow, zombieIdx++);
+    spline.place(z, s, x, 0); group.add(z);
+    obstacles.push({ s, x, halfW: 0.56, halfL: 0.52, clearH: 1.68, type: 'zombie', mesh: z, baseS: s, baseX: x, targetX: x, dodgeTilt: 0 });
   };
   const scooterPalette = [['#d8dde4', '#2d6fa8'], ['#c22b2b', '#e2c268'], ['#1d6e58', '#f2e8dc'], ['#2a394e', '#e07a24']];
   let scooterIdx = 0;
@@ -1204,10 +1520,11 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     const bar = createBarricade(matBarricadeY, matDark, matReflect, width);
     spline.place(bar, s, x, 0); group.add(bar);
     obstacles.push({ s, x, halfW: width * 0.48, halfL: 0.35, clearH: 1.15, type: 'barricade', mesh: bar });
-    // Real-world diagonal reflective orange-and-white warning cones ahead of barricade
+    // Real-world diagonal reflective orange-and-white warning cones + zebra paint ahead of barricade
     pushCone(s - 2.6, x - width * 0.45);
     pushCone(s - 2.6, x + width * 0.45);
     pushCone(s - 5.4, x);
+    placeWarningStrip(s - 3.9, x);
   };
   const addHay = (s: number, x: number) => {
     const m = factory.createHayBale(1.0); spline.place(m, s, x, 0); group.add(m);
@@ -1588,7 +1905,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     }
     void safeStart;
 
-    // Guaranteed power-up & scooter variety in every non-Delhi biome segment!
+    // Guaranteed power-up, scooter, Dhaba, Prayer Flags & Zombie variety per biome segment!
     if (id !== 'delhi') {
       const puType: 'magnet' | 'shield' = segIdx % 2 === 0 ? 'magnet' : 'shield';
       const puX = id === 'coastal' ? -2.2 : id === 'monsoon' ? 2.1 : 0;
@@ -1601,6 +1918,33 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     if (id === 'desert' || id === 'farm' || id === 'coastal' || id === 'temple') {
       addScooter(start + Math.min(165, len * 0.34), 4.1, 7.8, start + 30, safeEnd);
       if (len > 460) addScooter(start + len * 0.72, -4.1, 7.4, start + len * 0.45, safeEnd);
+    }
+
+    // Authentic Indian SHARMA DHABA · CHAI roadside stalls!
+    if (id === 'delhi' || id === 'farm' || id === 'desert' || id === 'coastal' || id === 'mountain') {
+      const dhabaS = id === 'delhi' ? start + 76 : start + Math.min(190, len * 0.42);
+      const side = id === 'coastal' ? -1 : segIdx % 2 === 0 ? 1 : -1;
+      const dhaba = createChaiDhaba(matBark, matLampGlow);
+      spline.place(dhaba, dhabaS, side * (hw + 4.8), 0.16);
+      dhaba.rotateY(side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      group.add(dhaba);
+    }
+
+    // Iconic colorful Himalayan Prayer Flags across mountain & snow passes!
+    if (id === 'mountain' || id === 'snow') {
+      for (let fs = start + 64; fs < Math.min(safeEnd, end - 36); fs += 130) {
+        prayerFlagList.push(fs);
+      }
+    }
+
+    // Monster Zombie road-blockers (swaying, horn-scatterable & Nitro-smashable!)
+    if (!isEndless || segIdx % 2 === 0) {
+      const zS1 = id === 'delhi' ? start + 148 : start + Math.min(205, len * 0.48);
+      if (zS1 < safeEnd - 15) addZombie(zS1, id === 'delhi' ? 2.6 : (segIdx % 2 === 0 ? -2.2 : 2.3));
+      if (len > 380) {
+        const zS2 = start + len * 0.78;
+        if (zS2 < safeEnd - 12) addZombie(zS2, segIdx % 2 === 0 ? 2.2 : -2.1);
+      }
     }
   });
 
@@ -1627,23 +1971,56 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   if (sprucePlacements.length > 0) group.add(factory.buildInstancedSpruceForest(sprucePlacements));
   group.add(buildDistantPeaks(spline, totalLength, (s) => getSegmentAt(s).id, matPeakRock, matPeakSnow));
   group.add(buildFestoonLights(spline, festoonList, hw, matLampGlow, matDark));
+  if (prayerFlagList.length > 0) group.add(buildPrayerFlags(spline, prayerFlagList, hw, matDark));
 
   const ambientFxObj = createAmbientPetals(160);
   group.add(ambientFxObj.points);
 
-  // Checkpoints at every biome boundary + Summit Finish Arch
+  // Checkpoints at every biome boundary + Summit Finish / Endless Lap Arch
   const cpColors = ['#52c41a', '#ff9922', '#9c6ade', '#55b4ff', '#f5c84b', '#1eb96d', '#e8682c'];
   const checkpoints: JourneyCheckpoint[] = segments.slice(1).map((seg, idx) => {
     const arch = factory.createArch(false, cpColors[idx % cpColors.length], 6.4, hw * 2 + 0.6, true);
     spline.place(arch.group, seg.start, 0, 0); group.add(arch.group);
     return { id: idx + 1, s: seg.start, biome: seg.id, reached: false, bannerMat: arch.bannerMat, flagMat: arch.flagMat };
   });
-  const finishArch = factory.createArch(true, '#c42b2b', 6.9, hw * 2 + 0.8, false);
-  spline.place(finishArch.group, trackLength, 0, 0); group.add(finishArch.group);
+  const finishArch = factory.createArch(!isEndless, isEndless ? '#f5b81e' : '#c42b2b', 6.9, hw * 2 + 0.8, false);
+  spline.place(finishArch.group, isEndless ? 0 : trackLength, 0, 0); group.add(finishArch.group);
+
+  // Story Mode: Meera waving safely at Rescue Arch + South-Cinema Villain Boss SUV!
+  let boss: JourneyBoss | undefined;
+  let meeraMesh: THREE.Group | undefined;
+  if (!isEndless) {
+    meeraMesh = createMeera();
+    spline.place(meeraMesh, Math.max(0, trackLength - 3), -2.4, 0.02);
+    group.add(meeraMesh);
+
+    const lastSeg = segments[segments.length - 1];
+    const bossStart = Math.max(lastSeg.start + 30, trackLength - 460);
+    const accentCol = levelId === 1 ? '#e62a2a' : levelId === 2 ? '#a238ff' : '#ffaa00';
+    const bossRig = createBossSUV(accentCol);
+    bossRig.mesh.visible = false;
+    group.add(bossRig.mesh);
+    boss = {
+      name: level.bossName || 'DON BHAIRAVA',
+      mesh: bossRig.mesh,
+      beaconMat: bossRig.beaconMat,
+      startS: bossStart,
+      endS: trackLength - 18,
+      x: 0,
+      targetX: 0,
+      hp: 100,
+      maxHp: 100,
+      active: false,
+      defeated: false,
+      hitFlash: 0,
+      taunt66: false,
+      taunt33: false
+    };
+  }
 
   return {
-    level, trackLength, totalLength, segments, spline, group, factory, water,
-    ambientFx: ambientFxObj.points, ramps, obstacles, bottles, powerups, checkpoints, riverRanges, barnRanges,
+    level, isEndless, trackLength, totalLength, segments, spline, group, factory, water,
+    ambientFx: ambientFxObj.points, ramps, obstacles, bottles, powerups, checkpoints, boss, riverRanges, barnRanges,
     getSegmentAt, getBlendedAtmosphere,
     update(time: number, dt: number, playerPos?: THREE.Vector3, playerFwd?: THREE.Vector3, playerS = 0) {
       factory.updateAnimations(time, dt);
@@ -1662,7 +2039,17 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       }
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
-        if ((obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') || !obs.mesh || obs.smashed) continue;
+        if (!obs.mesh || obs.smashed) continue;
+        if (obs.type === 'zombie') {
+          const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
+          if (hasDodge && obs.targetX !== undefined) {
+            obs.x = THREE.MathUtils.lerp(obs.x, obs.targetX, 1 - Math.exp(-6.5 * dt));
+          }
+          spline.place(obs.mesh, obs.s, obs.x, 0);
+          obs.mesh.rotateZ(Math.sin(time * 5.2 + i * 1.3) * 0.14);
+          continue;
+        }
+        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') continue;
         const spd = obs.moveSpeed ?? 0;
         const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
         if (spd > 0 && obs.minS !== undefined && obs.maxS !== undefined && Math.abs(obs.s - playerS) < 170) {
@@ -1682,6 +2069,25 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
           obs.mesh.rotateZ(obs.dodgeTilt ?? 0);
         }
       }
+      if (meeraMesh) {
+        meeraMesh.rotation.y = Math.sin(time * 2.5) * 0.25;
+      }
+      if (boss && !boss.defeated && boss.active) {
+        boss.mesh.visible = true;
+        const bossS = Math.min(boss.endS, playerS + 23 + Math.sin(time * 1.8) * 3.5);
+        boss.targetX = Math.sin(time * 0.95) * 3.2;
+        boss.x = THREE.MathUtils.lerp(boss.x, boss.targetX, 1 - Math.exp(-2.8 * dt));
+        spline.place(boss.mesh, bossS, boss.x, Math.sin(time * 12) * 0.04);
+        if (boss.hitFlash > 0) {
+          boss.hitFlash = Math.max(0, boss.hitFlash - dt * 3.8);
+          boss.beaconMat.color.setRGB(3.5 + boss.hitFlash * 2, 2.6 * boss.hitFlash, 0.3 + boss.hitFlash * 2);
+        } else {
+          const siren = Math.sin(time * 14) > 0;
+          boss.beaconMat.color.setRGB(siren ? 3.5 : 0.4, siren ? 0.25 : 0.5, siren ? 0.2 : 3.2);
+        }
+      } else if (boss && boss.defeated) {
+        boss.mesh.visible = false;
+      }
       if (playerPos && playerFwd) {
         const atm = getBlendedAtmosphere(playerS);
         ambientFxObj.points.visible = atm.petals > 0.1;
@@ -1695,7 +2101,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       let anyDodged = false;
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
-        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') continue;
+        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter' && obs.type !== 'zombie') continue;
         const ahead = obs.s - playerS;
         if (ahead > -2 && ahead < 58 && Math.abs(obs.x - playerX) < 4.6) {
           // Always dodge AWAY from the bike toward the side with MORE open road space!
@@ -1733,6 +2139,11 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
         if (obs.baseX !== undefined) { obs.x = obs.baseX; obs.targetX = obs.baseX; }
         obs.dodgeTilt = 0; obs.nearMissGiven = false; obs.smashed = false;
         if (obs.mesh) { obs.mesh.visible = true; spline.place(obs.mesh, obs.s, obs.x, 0); }
+      }
+      if (boss) {
+        boss.hp = boss.maxHp; boss.active = false; boss.defeated = false; boss.hitFlash = 0;
+        boss.taunt66 = false; boss.taunt33 = false; boss.x = 0; boss.targetX = 0;
+        boss.mesh.visible = false;
       }
     },
     resetRampsFrom(sMin: number) {

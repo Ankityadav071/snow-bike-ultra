@@ -301,6 +301,37 @@ export class AudioEngine {
     rumble.start(t + 0.04);
     rumble.stop(t + 2.05);
   }
+  public cash(): void {
+    this.tone(1046.5, 1396.9, 0.08, 'sine', 0.1);
+    setTimeout(() => this.tone(1396.9, 1760, 0.14, 'triangle', 0.11), 55);
+  }
+  public upgrade(): void {
+    this.tone(330, 523.25, 0.08, 'square', 0.08);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      setTimeout(() => this.tone(f, f * 1.06, 0.14, 'triangle', 0.12), 55 + i * 52);
+    });
+  }
+  public lap(): void {
+    this.brassHonk(440, 554.37, 0.0, 0.12, 0.09);
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+      setTimeout(() => this.tone(f, f, i === 3 ? 0.34 : 0.12, 'triangle', 0.12), 80 + i * 68);
+    });
+  }
+  public bossHit(): void {
+    this.tone(140, 48, 0.18, 'sawtooth', 0.16);
+    this.tone(420, 190, 0.14, 'square', 0.1);
+  }
+  public bossKO(): void {
+    this.tone(220, 42, 0.42, 'sawtooth', 0.2);
+    this.thunder();
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      setTimeout(() => this.tone(f, f * 1.02, 0.28, 'triangle', 0.14), 180 + i * 75);
+    });
+  }
+  public zombieSmash(): void {
+    this.tone(190, 62, 0.2, 'sawtooth', 0.13);
+    this.tone(520, 180, 0.14, 'square', 0.08);
+  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);

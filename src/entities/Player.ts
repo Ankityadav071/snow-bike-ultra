@@ -39,6 +39,8 @@ export class PlayerRig {
   private readonly shieldWire: THREE.Mesh;
   private readonly magnetRing: THREE.Mesh;
   private readonly magnetRingOuter: THREE.Mesh;
+  private readonly scarfGeo: THREE.PlaneGeometry;
+  private readonly scarfMesh: THREE.Mesh;
   private hornRingLife = 0;
 
   private readonly matBody: THREE.MeshPhysicalMaterial;
@@ -293,6 +295,14 @@ export class PlayerRig {
     const spoiler = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.14, 6, 8), this.matAccent);
     spoiler.rotation.z = Math.PI / 2; spoiler.position.set(0, 0.88, -0.05); this.riderGroup.add(spoiler);
 
+    // Speed-reactive fluttering rider scarf / bandana trailing behind helmet (heroic mass-cinema feel!)
+    this.scarfGeo = new THREE.PlaneGeometry(0.18, 0.98, 1, 6);
+    this.scarfGeo.translate(0, -0.49, 0);
+    const scarfMat = new THREE.MeshStandardMaterial({ color: def.accent, roughness: 0.7, side: THREE.DoubleSide });
+    this.scarfMesh = new THREE.Mesh(this.scarfGeo, scarfMat);
+    this.scarfMesh.position.set(0.06, 0.76, 0.18);
+    this.riderGroup.add(this.scarfMesh);
+
     [-1, 1].forEach((side) => {
       const armCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.24, 0.57, -0.18), new THREE.Vector3(side * 0.36, 0.45, -0.44), new THREE.Vector3(side * 0.39, 0.36, -0.74)
@@ -317,6 +327,7 @@ export class PlayerRig {
     this.matAccent.color.set(l.accent);
     this.matHelmet.color.set(l.helmet);
     this.matFlame.color.setRGB(l.flameA[0], l.flameA[1], l.flameA[2]);
+    (this.scarfMesh.material as THREE.MeshStandardMaterial).color.set(l.accent);
   }
 
   public triggerHornPulse(): void {
@@ -395,6 +406,23 @@ export class PlayerRig {
         f.scale.set(1.0, pulse * 1.4, 1.0);
       }
     }
+
+    // Speed-reactive fluttering rider scarf (gentle breeze at idle, heroic taut whip under Nitro!)
+    const pos = this.scarfGeo.attributes.position as THREE.BufferAttribute;
+    const spdN = Math.min(1, speed / 42);
+    const freq = 6.5 + spdN * 18.0 + (boosting ? 8.0 : 0);
+    const amp = 0.04 + spdN * 0.14 + (boosting ? 0.06 : 0);
+    const len = 0.42 + spdN * 0.72 + (boosting ? 0.25 : 0);
+    for (let i = 0; i < pos.count; i++) {
+      const row = Math.floor(i / 2);
+      const t = row / 6;
+      const colSign = i % 2 === 0 ? -1 : 1;
+      const halfW = 0.07 + t * 0.055;
+      const wave = Math.sin(elapsed * freq - t * 5.2) * amp * t;
+      const sway = Math.cos(elapsed * (freq * 0.65) - t * 3.8) * amp * 0.75 * t + steerTilt * 0.28 * t;
+      pos.setXYZ(i, colSign * halfW + sway, -t * (0.28 - spdN * 0.24) + wave * 0.55, t * len);
+    }
+    pos.needsUpdate = true;
 
     if (this.hornRingLife > 0) {
       this.hornRingLife -= dt;

@@ -14,6 +14,7 @@ import { loadAllTextures } from './engine/Textures';
 import { ParticleSystem } from './engine/ParticleSystem';
 import { AudioEngine } from './engine/AudioEngine';
 import { InputManager } from './engine/InputManager';
+import { Progression, type MissionKind } from './engine/Progression';
 import { PlayerRig, type BikeLiveryId } from './entities/Player';
 import { TrailRibbon } from './entities/TrailRibbon';
 import { HUD } from './ui/HUD';
@@ -21,8 +22,8 @@ import { HUD } from './ui/HUD';
 const BIKE_HALF_WIDTH = 0.48;
 const GRAVITY = 31;
 const JUMP_VY = 12.2;
-const CRUISE_SPEED = 26;       // Consistent smooth cruise (~81 km/h)
-const NITRO_SPEED = 46;        // Consistent blazing Nitro (~143 km/h)
+const BASE_CRUISE_SPEED = 26;
+const BASE_NITRO_SPEED = 46;
 const FIXED_DT = 1 / 120;
 const LIVERY_KEY = 'dilli_to_himalaya_livery_v1';
 
@@ -33,20 +34,28 @@ async function bootstrap(): Promise<void> {
 
   const params = new URLSearchParams(window.location.search);
   const rawLvl = parseInt(params.get('lvl') || '1', 10);
-  const levelId: LevelId = rawLvl === 2 || rawLvl === 3 ? rawLvl : 1;
+  const levelId: LevelId = rawLvl === 2 || rawLvl === 3 || rawLvl === 4 ? rawLvl : 1;
   const levelMeta = LEVEL_METAS.find((m) => m.id === levelId) ?? LEVEL_METAS[0];
+  const isEndless = Boolean(levelMeta.isEndless);
+
   const BEST_TIME_KEY = `dilli_himalaya_best_time_l${levelId}_v2`;
-  const BEST_SCORE_KEY = `dilli_himalaya_best_score_l${levelId}_v2`;
+  const BEST_SCORE_KEY = isEndless
+    ? 'dilli_himalaya_endless_best_score_v1'
+    : `dilli_himalaya_best_score_l${levelId}_v2`;
+  const ENDLESS_DIST_KEY = 'dilli_himalaya_endless_best_dist_v1';
   const STARS_KEY = (id: LevelId) => `dilli_himalaya_stars_l${id}_v2`;
   const bestStarsByLevel: Record<LevelId, number> = {
     1: parseInt(localStorage.getItem(STARS_KEY(1)) || '0', 10) || 0,
     2: parseInt(localStorage.getItem(STARS_KEY(2)) || '0', 10) || 0,
-    3: parseInt(localStorage.getItem(STARS_KEY(3)) || '0', 10) || 0
+    3: parseInt(localStorage.getItem(STARS_KEY(3)) || '0', 10) || 0,
+    4: 0
   };
+
+  const progression = new Progression();
 
   const startSParam = parseFloat(params.get('s') || '');
   const initialS = Number.isFinite(startSParam)
-    ? Math.max(6, Math.min(levelMeta.trackLength - 20, startSParam))
+    ? Math.max(6, Math.min(levelMeta.trackLength - 5, startSParam))
     : 18;
 
   const savedLivery = (localStorage.getItem(LIVERY_KEY) as BikeLiveryId | null) || 'blue';
@@ -87,9 +96,11 @@ async function bootstrap(): Promise<void> {
     levelMeta.title,
     levelMeta.subtitle,
     world.trackLength,
+    isEndless,
     world.checkpoints.map((c) => c.s),
     world.segments.map((seg) => ({ biome: seg.id, s: seg.start })),
     bestStarsByLevel,
+    progression,
     quality,
     currentLivery,
     levelId,
@@ -121,6 +132,16 @@ async function bootstrap(): Promise<void> {
         if (id === levelId) return;
         goToLevel(id);
       },
+      onBuyUpgrade: (id) => {
+        audio.unlock();
+        const ok = progression.buyUpgrade(id);
+        if (ok) {
+          audio.upgrade();
+          input?.vibrate([14, 14, 24]);
+          hud.showToast(`${id.toUpperCase()} UPGRADED!`, 'checkpoint', 0.9);
+        }
+        return ok;
+      },
       onHorn: () => {
         audio.unlock();
         triggerHornNow();
@@ -130,7 +151,7 @@ async function bootstrap(): Promise<void> {
     }
   );
 
-  const particles = new ParticleSystem(textures.particlePuff, 340, 440);
+  const particles = new ParticleSystem(textures.particlePuff, 380, 440);
   scene.add(particles.points);
   scene.add(particles.snowfall);
   scene.add(particles.rainfall);
@@ -141,13 +162,18 @@ async function bootstrap(): Promise<void> {
   const state = {
     mode: 'title' as 'title' | 'playing' | 'crashed' | 'finished',
     s: initialS,
+    totalDistance: 0,
+    lap: 1,
+    lapSpeedBonus: 0,
+    hearts: 3,
     x: 0, targetX: 0, y: 0, vx: 0, vy: 0, speed: 0,
     boostTimer: 0,
     nitroActive: 0,
-    nitroCharge: 35,
+    nitroCharge: progression.getStartingNitro(),
     magnetTimer: 0,
     shieldActive: false,
     peakY: 0,
+    slowMoTimer: 0,
     lightningTimer: 3.5,
     lightningFlash: 0,
     timer: 0,
@@ -156,6 +182,7 @@ async function bootstrap(): Promise<void> {
     bottleCombo: 0,
     bottleComboTimer: 0,
     bestTime: parseFloat(localStorage.getItem(BEST_TIME_KEY) || '0') || 0,
+    bestDist: parseFloat(localStorage.getItem(ENDLESS_DIST_KEY) || '0') || 0,
     bestScore: parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0,
     lastStars: 0,
     boostCount: 0,
@@ -175,7 +202,8 @@ async function bootstrap(): Promise<void> {
     hornCooldown: 0
   };
 
-  hud.setBest(state.bestTime, state.bestScore);
+  hud.setBest(isEndless ? state.bestDist : state.bestTime, state.bestScore, isEndless);
+  if (isEndless) hud.setEndlessStats(state.hearts, state.lap, 0);
 
   input = new InputManager(
     shell,
@@ -185,13 +213,64 @@ async function bootstrap(): Promise<void> {
   );
 
   function addNitro(amount: number): void {
-    state.nitroCharge = Math.min(100, state.nitroCharge + amount);
+    state.nitroCharge = Math.min(100, state.nitroCharge + amount * progression.getNitroChargeMult());
   }
 
   function addScore(points: number): void {
     const mult = Math.min(5, Math.max(1, state.bottleCombo));
     state.score += points * mult;
     hud.setScoreCombo(state.score, state.bottleCombo);
+  }
+
+  function recordMission(kind: MissionKind, delta = 1): void {
+    const completed = progression.recordEvent(kind, delta);
+    if (completed.length > 0) {
+      const totalReward = completed.reduce((acc, c) => acc + c.reward, 0);
+      audio.cash();
+      hud.syncCash();
+      hud.showToast(`MISSION DONE! +₹${totalReward}`, 'checkpoint', 1.2);
+    }
+  }
+
+  function damageBoss(amount: number, reason?: string): void {
+    const b = world.boss;
+    if (!b || !b.active || b.defeated) return;
+    b.hp = Math.max(0, b.hp - amount);
+    b.hitFlash = 1.0;
+    hud.setBossStatus(true, b.name, (b.hp / b.maxHp) * 100);
+    if (amount >= 6) {
+      audio.bossHit();
+      state.shakeTimer = Math.max(state.shakeTimer, 0.14);
+      const bf = world.spline.getFrame(Math.min(b.endS, state.s + 22));
+      particles.burst(bf.pos.clone().addScaledVector(bf.right, b.x).addScaledVector(bf.up, 1.8), 14, '#ff9824', 9, 4.5, 0.45);
+      if (reason) hud.showToast(`${reason} · BOSS HIT!`, 'boost', 0.72);
+    }
+    if (!b.taunt66 && b.hp <= 66 && b.hp > 33) {
+      b.taunt66 = true;
+      hud.showStoryLine(`${b.name}: "Bas itna hi dum hai?! Aur tez aa!"`, 2.6);
+    } else if (!b.taunt33 && b.hp <= 33 && b.hp > 0) {
+      b.taunt33 = true;
+      hud.showStoryLine(`${b.name}: "Meri gaadi jal rahi hai… BHAAGO!"`, 2.6);
+    }
+    if (b.hp <= 0) {
+      b.defeated = true;
+      b.mesh.visible = false;
+      state.slowMoTimer = 0.36;
+      state.shakeTimer = 0.42;
+      progression.addCash(300);
+      hud.syncCash();
+      addScore(600);
+      audio.bossKO();
+      input.vibrate([45, 30, 50, 30, 80]);
+      hud.setBossStatus(false);
+      hud.showToast(`${b.name} K.O.! +₹300`, 'boost', 1.4);
+      hud.showStoryLine(levelId === 3 ? 'MEERA: "Tumne kar dikhaya! Jaldi aao!"' : 'VILLAIN K.O.! Aage rescue arch hai!', 2.9);
+      const bf = world.spline.getFrame(Math.min(b.endS, state.s + 22));
+      const blast = bf.pos.clone().addScaledVector(bf.right, b.x).addScaledVector(bf.up, 2.0);
+      particles.burst(blast, 32, '#ff6818', 13, 7, 0.9);
+      particles.burst(blast, 22, '#ffe066', 11, 5, 0.75);
+      particles.burst(blast, 18, '#eef4fa', 10, 4, 0.85);
+    }
   }
 
   function triggerHornNow(): void {
@@ -231,11 +310,12 @@ async function bootstrap(): Promise<void> {
     player.setHeadlightStrength(atm.headlight);
     particles.snowfall.visible = atm.snowfall > 0.08;
     particles.rainfall.visible = atm.rainfall > 0.08;
+    hud.setRainOverlay(atm.rainfall);
     trail.mesh.visible = world.getSegmentAt(s).id === 'snow';
     hud.setBiome(atm.biome.label, atm.biome.timeLabel);
     hud.setLightning(flash * 0.48);
     if (state.mode === 'title') {
-      hud.updateStats(0, (s / world.trackLength) * 100, 0, false, state.nitroCharge);
+      hud.updateStats(0, (s / world.trackLength) * 100, 0, false, state.nitroCharge, isEndless);
     }
   }
 
@@ -245,10 +325,16 @@ async function bootstrap(): Promise<void> {
     const startS = useUrlStart ? initialS : 18;
     state.mode = play ? 'playing' : 'title';
     state.s = startS;
+    state.totalDistance = 0;
+    state.lap = 1;
+    state.lapSpeedBonus = 0;
+    state.hearts = 3;
     state.x = 0; state.targetX = 0; state.y = 0; state.vx = 0; state.vy = 0;
-    state.speed = play ? CRUISE_SPEED : 0;
-    state.boostTimer = 0; state.nitroActive = 0; state.nitroCharge = 35;
+    state.speed = play ? BASE_CRUISE_SPEED + progression.getSpeedBonus() : 0;
+    state.boostTimer = 0; state.nitroActive = 0;
+    state.nitroCharge = progression.getStartingNitro();
     state.magnetTimer = 0; state.shieldActive = false; state.peakY = 0;
+    state.slowMoTimer = 0;
     state.lightningTimer = 3.5; state.lightningFlash = 0;
     state.timer = 0; state.score = 0;
     state.bottles = 0; state.bottleCombo = 0; state.bottleComboTimer = 0;
@@ -273,10 +359,15 @@ async function bootstrap(): Promise<void> {
     player.setShieldVisible(false, 0);
     player.setMagnetVisible(false, 0);
     trail.reset();
-    hud.resetProgress();
+    hud.resetProgress(isEndless);
+    hud.setBossStatus(false);
+    if (isEndless) hud.setEndlessStats(state.hearts, state.lap, 0);
     world.checkpoints.forEach((cp, idx) => { if (cp.reached) hud.markCheckpoint(idx); });
     applyAtmosphere(state.s);
     hud.setMode(state.mode);
+    if (play && !isEndless && levelMeta.introLine) {
+      hud.showStoryLine(levelMeta.introLine, 3.2);
+    }
   }
 
   function startGame(useUrlStart = initialS > 6): void {
@@ -299,12 +390,37 @@ async function bootstrap(): Promise<void> {
     particles.burst(p, 12, '#ffe066', 7.5, 4.0, 0.45);
   }
 
-  function triggerCrash(): void {
+  function triggerCrash(hitObs?: { type: string; smashed?: boolean; mesh?: THREE.Object3D }): void {
+    state.crashCount += 1;
+    if (isEndless) {
+      state.hearts -= 1;
+      state.bottleCombo = 0;
+      state.shakeTimer = 0.34;
+      state.crashFlash = 0.85;
+      audio.crash();
+      input.vibrate([40, 28, 55]);
+      if (hitObs && hitObs.type !== 'wall') {
+        hitObs.smashed = true;
+        if (hitObs.mesh) hitObs.mesh.visible = false;
+      }
+      const f = world.spline.getFrame(state.s);
+      const hitPos = f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, state.y + 0.8);
+      particles.burst(hitPos, 20, '#ff5c4d', 9, 5, 0.55);
+      hud.setEndlessStats(state.hearts, state.lap, state.totalDistance / 1000);
+      hud.setScoreCombo(state.score, 1);
+      if (state.hearts <= 0) {
+        triggerFinish();
+        return;
+      }
+      state.invulnTimer = 2.0;
+      hud.showToast(`CRASH! ${state.hearts} LEFT`, 'crash', 0.95);
+      return;
+    }
+
     state.mode = 'crashed';
     state.crashTimer = 0.72;
     state.shakeTimer = 0.34;
     state.crashFlash = 0.95;
-    state.crashCount += 1;
     state.boostTimer = 0;
     state.nitroActive = 0;
     state.bottleCombo = 0;
@@ -325,7 +441,8 @@ async function bootstrap(): Promise<void> {
     state.mode = 'playing';
     state.s = state.checkpointS;
     state.x = 0; state.targetX = 0; state.y = 0.2; state.vx = 0; state.vy = 0;
-    state.speed = CRUISE_SPEED; state.invulnTimer = 1.25;
+    state.speed = BASE_CRUISE_SPEED + progression.getSpeedBonus();
+    state.invulnTimer = 1.25;
     state.boostTimer = 0; state.nitroActive = 0; state.inWater = false; state.crashFlash = 0;
     state.peakY = 0;
     player.visual.rotation.set(0, 0, 0);
@@ -337,18 +454,35 @@ async function bootstrap(): Promise<void> {
     state.mode = 'finished';
     audio.finish();
     input.vibrate([30, 40, 30, 40, 80]);
-    const t = state.timer;
     let isNewBest = false;
-    if (state.bestTime === 0 || t < state.bestTime) {
-      state.bestTime = t;
-      localStorage.setItem(BEST_TIME_KEY, t.toFixed(3));
-    }
+    const cashEarned = state.bottles * 10 + Math.floor(state.score / 12);
+    progression.addCash(cashEarned);
+    progression.save();
+
     if (state.score > state.bestScore) {
       state.bestScore = Math.floor(state.score);
       localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
       isNewBest = true;
     }
-    // 1★ Finish, 2★ Solid run (good score or >=35% bottles), 3★ Pro run (high score + <=1 crash)
+
+    if (isEndless) {
+      if (state.totalDistance > state.bestDist) {
+        state.bestDist = state.totalDistance;
+        localStorage.setItem(ENDLESS_DIST_KEY, state.bestDist.toFixed(1));
+        isNewBest = true;
+      }
+      hud.showFinish(
+        state.totalDistance, state.bestDist, state.score, state.bestScore,
+        isNewBest, state.bottles, 0, cashEarned, true, state.lap, false
+      );
+      return;
+    }
+
+    const t = state.timer;
+    if (state.bestTime === 0 || t < state.bestTime) {
+      state.bestTime = t;
+      localStorage.setItem(BEST_TIME_KEY, t.toFixed(3));
+    }
     const totalBottles = Math.max(1, world.bottles.length);
     const twoStarScore = world.trackLength * 2.2;
     const threeStarScore = world.trackLength * 3.4;
@@ -360,7 +494,10 @@ async function bootstrap(): Promise<void> {
       bestStarsByLevel[levelId] = stars;
       localStorage.setItem(STARS_KEY(levelId), String(stars));
     }
-    hud.showFinish(t, state.bestTime, state.score, state.bestScore, isNewBest, state.bottles, stars);
+    hud.showFinish(
+      t, state.bestTime, state.score, state.bestScore,
+      isNewBest, state.bottles, stars, cashEarned, false, 1, Boolean(world.boss?.defeated)
+    );
     const f = world.spline.getFrame(state.s);
     const origin = f.pos.clone().addScaledVector(f.right, state.x).addScaledVector(f.up, state.y + 1.8);
     ['#f5c84b', '#e03131', '#1eb96d', '#1969c7', '#ffffff'].forEach((col) => {
@@ -373,6 +510,7 @@ async function bootstrap(): Promise<void> {
 
     if (state.mode === 'playing') {
       state.timer += dt;
+      if (state.crashFlash > 0) state.crashFlash = Math.max(0, state.crashFlash - dt * 2.4);
 
       const kDir = input.keyDirection();
       if (kDir !== 0) {
@@ -415,6 +553,7 @@ async function bootstrap(): Promise<void> {
         audio.nitro();
         input.vibrate([25, 20, 45]);
         hud.showToast('NITRO OVERDRIVE!', 'boost', 1.0);
+        damageBoss(16, 'NITRO');
       }
 
       if (state.nitroActive > 0) {
@@ -456,19 +595,33 @@ async function bootstrap(): Promise<void> {
       }
       state.inWater = nowInWater;
 
-      // Predictable, silky-smooth speed curve (ZERO erratic ramp spikes or mid-air drops!)
+      // Uniform upgraded & lap-scaled smooth speed curve
+      const speedBonus = progression.getSpeedBonus() + state.lapSpeedBonus;
       const isNitro = state.nitroActive > 0;
       const isRampBoost = state.boostTimer > 0;
       const targetSpeed = isNitro
-        ? NITRO_SPEED
+        ? BASE_NITRO_SPEED + speedBonus
         : isRampBoost
-          ? RAMP_BOOST_SPEED
-          : nowInWater ? CRUISE_SPEED * 0.9 : CRUISE_SPEED;
+          ? RAMP_BOOST_SPEED + speedBonus
+          : (nowInWater ? BASE_CRUISE_SPEED * 0.9 : BASE_CRUISE_SPEED) + speedBonus;
       const speedRate = targetSpeed > state.speed ? 3.8 : 2.1;
       state.speed = THREE.MathUtils.lerp(state.speed, targetSpeed, 1 - Math.exp(-speedRate * dt));
       const dsMove = state.speed * dt;
       state.s += dsMove;
+      state.totalDistance += dsMove;
       state.score += dsMove * (isNitro ? 2.4 : 1.1);
+
+      // Story Mode Boss activation + gentle continuous chase pressure
+      if (world.boss && !world.boss.defeated) {
+        if (!world.boss.active && state.s >= world.boss.startS) {
+          world.boss.active = true;
+          hud.setBossStatus(true, world.boss.name, 100);
+          if (levelMeta.bossLine) hud.showStoryLine(levelMeta.bossLine, 3.0);
+        }
+        if (world.boss.active) {
+          damageBoss(dt * 2.5);
+        }
+      }
 
       const wasAir = state.y > 0.06;
       if (state.y > 0 || state.vy > 0) {
@@ -504,8 +657,9 @@ async function bootstrap(): Promise<void> {
         pu.collected = true; pu.mesh.visible = false;
         audio.powerup(); input.vibrate([16, 12, 22]);
         if (pu.type === 'magnet') {
-          state.magnetTimer = 7.0;
-          hud.showToast('MAGNET! 7s', 'bonus', 1.0);
+          const dur = progression.getMagnetDuration();
+          state.magnetTimer = dur;
+          hud.showToast(`MAGNET! ${dur.toFixed(dur % 1 === 0 ? 0 : 1)}s`, 'bonus', 1.0);
           particles.burst(pu.basePos, 16, '#ff66a8', 6.8, 3.8, 0.48);
         } else {
           state.shieldActive = true;
@@ -542,9 +696,11 @@ async function bootstrap(): Promise<void> {
         audio.bottle(state.bottleCombo); input.vibrate(10);
         hud.setBottles(state.bottles, true);
         particles.burst(b.basePos, 8, '#62f09a', 5.2, 3.0, 0.36);
+        recordMission('bottles', 1);
+        if (world.boss?.active && !world.boss.defeated) damageBoss(5);
       }
 
-      // Uniform, buttery-smooth Boost Ramps (always targets exact RAMP_BOOST_SPEED!)
+      // Uniform, buttery-smooth Boost Ramps
       for (const r of world.ramps) {
         if (r.triggered) continue;
         const ds = state.s - r.s;
@@ -554,13 +710,15 @@ async function bootstrap(): Promise<void> {
           if (prog > 0.56) {
             r.triggered = true;
             state.vy = r.launchVy;
-            state.boostTimer = 1.85; // uniform smooth boost window
+            state.boostTimer = 1.85;
             state.boostCount += 1;
             addNitro(14); addScore(100);
             audio.boost(); input.vibrate([20, 20, 35]);
             hud.showToast(r.label || 'BOOST!', 'boost', 0.9);
             const rf = world.spline.getFrame(state.s);
             particles.burst(rf.pos.clone().addScaledVector(rf.right, state.x).addScaledVector(rf.up, state.y + 0.45), 18, '#f5c84b', 8, 4.5, 0.5);
+            recordMission('ramps', 1);
+            damageBoss(18, 'RAMP SHOT');
           }
         }
       }
@@ -573,7 +731,7 @@ async function bootstrap(): Promise<void> {
           const dx = Math.abs(state.x - obs.x);
           if (
             !obs.nearMissGiven &&
-            (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'scooter') &&
+            (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'scooter' || obs.type === 'zombie') &&
             ds < obs.halfL + 0.5 &&
             dx > obs.halfW + BIKE_HALF_WIDTH &&
             dx < obs.halfW + BIKE_HALF_WIDTH + 1.35 &&
@@ -583,28 +741,43 @@ async function bootstrap(): Promise<void> {
             addNitro(18); addScore(150);
             audio.nearMiss(); input.vibrate(18);
             hud.showToast('CLOSE CALL! +150', 'bonus', 0.78);
+            recordMission('nearMiss', 1);
+            // Bright amber-white spark shower right between bike & passed vehicle!
+            const nf = world.spline.getFrame(state.s);
+            particles.burst(nf.pos.clone().addScaledVector(nf.right, (state.x + obs.x) * 0.5).addScaledVector(nf.up, 0.9), 12, '#ffcf4d', 8.5, 3.2, 0.34);
           }
           if (ds > obs.halfL + 0.65 || dx > obs.halfW + BIKE_HALF_WIDTH) continue;
 
           if (state.y < obs.clearH - 0.16) {
-            if (isNitro && (obs.type === 'barricade' || obs.type === 'hay' || obs.type === 'pumpkin')) {
+            if (isNitro && (obs.type === 'barricade' || obs.type === 'hay' || obs.type === 'pumpkin' || obs.type === 'zombie')) {
               obs.smashed = true; if (obs.mesh) obs.mesh.visible = false;
-              state.shakeTimer = 0.2; addScore(120); audio.smash(); input.vibrate([20, 15, 25]);
-              hud.showToast('SMASH! +120', 'boost', 0.7);
-              const sf = world.spline.getFrame(obs.s);
-              particles.burst(sf.pos.clone().addScaledVector(sf.right, obs.x).addScaledVector(sf.up, 0.9), 20, '#f5c84b', 10, 6, 0.55);
+              state.shakeTimer = 0.2;
+              if (obs.type === 'zombie') {
+                addScore(200); audio.zombieSmash(); input.vibrate([24, 15, 30]);
+                hud.showToast('ZOMBIE K.O.! +200', 'boost', 0.8);
+                const sf = world.spline.getFrame(obs.s);
+                particles.burst(sf.pos.clone().addScaledVector(sf.right, obs.x).addScaledVector(sf.up, 1.0), 22, '#62f07a', 10, 6, 0.55);
+                damageBoss(18, 'ZOMBIE K.O.');
+              } else {
+                addScore(120); audio.smash(); input.vibrate([20, 15, 25]);
+                hud.showToast('SMASH! +120', 'boost', 0.7);
+                const sf = world.spline.getFrame(obs.s);
+                particles.burst(sf.pos.clone().addScaledVector(sf.right, obs.x).addScaledVector(sf.up, 0.9), 20, '#f5c84b', 10, 6, 0.55);
+                damageBoss(14, 'SMASH');
+              }
             } else if (state.shieldActive) {
               if (obs.type !== 'wall') { obs.smashed = true; if (obs.mesh) obs.mesh.visible = false; }
               consumeShieldSave();
               break;
             } else {
-              triggerCrash();
+              triggerCrash(obs);
               break;
             }
-          } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'scooter' || obs.type === 'tractor' || obs.type === 'barricade')) {
+          } else if (!obs.clearedGiven && (obs.type === 'auto' || obs.type === 'truck' || obs.type === 'scooter' || obs.type === 'zombie' || obs.type === 'tractor' || obs.type === 'barricade')) {
             obs.clearedGiven = true; addNitro(16); audio.bonus();
-            if (obs.type === 'truck') { addScore(300); hud.showToast('TRUCK CLEARED! +300', 'bonus', 1.15); }
+            if (obs.type === 'truck') { addScore(300); hud.showToast('TRUCK CLEARED! +300', 'bonus', 1.15); damageBoss(14, 'TRUCK LEAP'); }
             else if (obs.type === 'tractor') { addScore(250); hud.showToast('TRACTOR CLEARED! +250', 'bonus', 1.15); }
+            else if (obs.type === 'zombie') { addScore(180); hud.showToast('ZOMBIE LEAP! +180', 'bonus', 0.9); damageBoss(10); }
             else if (obs.type === 'auto') { addScore(180); hud.showToast('AUTO CLEARED! +180', 'bonus', 0.95); }
             else if (obs.type === 'scooter') { addScore(160); hud.showToast('SCOOTER CLEARED! +160', 'bonus', 0.9); }
             else { addScore(100); hud.showToast('CLEAN JUMP!', 'bonus', 0.7); }
@@ -627,7 +800,27 @@ async function bootstrap(): Promise<void> {
         hud.showToast(`${curSeg.palette.label} · ${curSeg.palette.timeLabel}`, 'biome', 1.4);
       }
 
-      if (state.s >= world.trackLength) triggerFinish();
+      // Seamless Endless Lap Wrap OR Story Finish!
+      if (state.s >= world.trackLength) {
+        if (isEndless) {
+          state.s -= world.trackLength;
+          state.lap += 1;
+          state.lapSpeedBonus = Math.min(12, (state.lap - 1) * 2.2);
+          state.checkpointS = 0;
+          progression.addCash(200);
+          hud.syncCash();
+          addScore(500);
+          audio.lap();
+          input.vibrate([25, 20, 35]);
+          world.resetCollectibles();
+          world.resetTraffic();
+          world.resetRampsFrom(0);
+          world.checkpoints.forEach((cp) => { cp.reached = false; });
+          hud.showToast(`LAP ${state.lap}! +₹200`, 'checkpoint', 1.4);
+        } else {
+          triggerFinish();
+        }
+      }
     } else if (state.mode === 'crashed') {
       state.crashTimer -= dt;
       state.crashFlash = Math.max(0, state.crashTimer / 0.72);
@@ -639,7 +832,9 @@ async function bootstrap(): Promise<void> {
       player.visual.rotation.z += dt * 5;
       if (state.crashTimer <= 0) respawnAtCheckpoint();
     } else if (state.mode === 'finished') {
-      state.s = Math.min(world.totalLength - 12, state.s + state.speed * dt);
+      state.s = isEndless
+        ? (state.s + state.speed * dt) % world.trackLength
+        : Math.min(world.totalLength - 12, state.s + state.speed * dt);
       state.speed *= Math.exp(-1.1 * dt);
       state.y = Math.max(0, state.y - dt * 10);
       player.visual.rotation.y += dt * 2.2;
@@ -663,8 +858,12 @@ async function bootstrap(): Promise<void> {
 
   function loop(now: number): void {
     requestAnimationFrame(loop);
-    const frameDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-    lastTime = now; elapsed += frameDt;
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    const timeScale = state.slowMoTimer > 0 ? 0.42 : 1.0;
+    if (state.slowMoTimer > 0) state.slowMoTimer = Math.max(0, state.slowMoTimer - rawDt);
+    const frameDt = rawDt * timeScale;
+    elapsed += frameDt;
 
     if (state.mode === 'playing') {
       const dragNorm = input.consumeDragNormalized();
@@ -682,7 +881,7 @@ async function bootstrap(): Promise<void> {
     }
 
     applyAtmosphere(state.s);
-    hud.tickToast(frameDt);
+    hud.tickToast(rawDt);
 
     const pf = world.spline.place(player.root, state.s, state.x, state.y);
     world.update(elapsed, frameDt, pf.pos, pf.fwd, state.s);
@@ -699,7 +898,10 @@ async function bootstrap(): Promise<void> {
       if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || curId === 'snow' || curId === 'monsoon')) {
         const rearP = pf.pos.clone().addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.3).addScaledVector(pf.fwd, -0.95).addScaledVector(pf.up, 0.18);
         if (state.inWater || curId === 'monsoon') {
-          particles.spawn(rearP, { x: (Math.random() - 0.5) * 3.8, y: 2.2 + Math.random() * 2.8, z: (Math.random() - 0.5) * 2.4 }, '#9cd8f5', 0.36);
+          particles.spawn(rearP, { x: (Math.random() - 0.5) * 4.4, y: 2.6 + Math.random() * 3.2, z: (Math.random() - 0.5) * 2.8 }, '#a8e0ff', 0.42);
+          if (curId === 'monsoon') {
+            particles.spawn(rearP, { x: (Math.random() - 0.5) * 5.2, y: 1.8 + Math.random() * 2.4, z: (Math.random() - 0.5) * 2.2 }, '#dceeff', 0.36);
+          }
         } else if (boosting) {
           particles.spawn(rearP, { x: (Math.random() - 0.5) * 2.6, y: 1.4 + Math.random() * 2.0, z: (Math.random() - 0.5) * 2.0 }, state.nitroActive > 0 ? '#7cf5ff' : '#f5c84b', 0.3);
         } else if (curId === 'snow') {
@@ -710,7 +912,12 @@ async function bootstrap(): Promise<void> {
         state.trailTick += frameDt;
         if (state.trailTick >= 0.03) { state.trailTick = 0; trail.push(pf, state.x, state.y, false); }
       }
-      hud.updateStats(state.timer, (state.s / world.trackLength) * 100, state.speed, boosting, state.nitroCharge);
+      hud.updateStats(
+        isEndless ? state.totalDistance / 1000 : state.timer,
+        (state.s / world.trackLength) * 100,
+        state.speed, boosting, state.nitroCharge, isEndless
+      );
+      if (isEndless) hud.setEndlessStats(state.hearts, state.lap, state.totalDistance / 1000);
       hud.setScoreCombo(state.score, state.bottleCombo);
       hud.setPowerUps(state.magnetTimer, state.shieldActive);
     }
@@ -727,30 +934,31 @@ async function bootstrap(): Promise<void> {
     pipeline.sunLight.position.set(snapX, snapY, snapZ).addScaledVector(sky.sunDirection, 64);
     pipeline.sunLight.target.updateMatrixWorld();
 
-    const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - CRUISE_SPEED) * 0.06;
+    const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - BASE_CRUISE_SPEED) * 0.06;
     const camHeight = state.mode === 'title' ? 2.75 : 3.35 + state.y * 0.34;
     const lookAhead = state.mode === 'title' ? 26 : 21 + state.speed * 0.16;
-    const fAhead = world.spline.getFrame(Math.min(world.totalLength, state.s + lookAhead));
+    const lookS = isEndless ? state.s + lookAhead : Math.min(world.totalLength, state.s + lookAhead);
+    const fAhead = world.spline.getFrame(lookS);
 
     const targetPos = pf.pos.clone().addScaledVector(pf.fwd, -backDist).addScaledVector(pf.right, state.x * 0.80).addScaledVector(pf.up, camHeight);
     const targetLook = fAhead.pos.clone().addScaledVector(fAhead.right, state.x * 0.52).addScaledVector(fAhead.up, 1.5 + state.y * 0.24);
     if (!camInit) { camPos.copy(targetPos); camLook.copy(targetLook); camInit = true; }
-    else { camPos.lerp(targetPos, 1 - Math.exp(-10.5 * frameDt)); camLook.lerp(targetLook, 1 - Math.exp(-12.5 * frameDt)); }
+    else { camPos.lerp(targetPos, 1 - Math.exp(-10.5 * rawDt)); camLook.lerp(targetLook, 1 - Math.exp(-12.5 * rawDt)); }
 
     const shake = state.shakeTimer > 0 ? state.shakeTimer * 0.75 : 0;
-    if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - frameDt);
+    if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - rawDt);
     camera.position.copy(camPos);
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; }
     camera.lookAt(camLook);
 
-    state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, -state.steerTilt * 0.055 + pf.bank * 0.3, 1 - Math.exp(-9 * frameDt));
+    state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, -state.steerTilt * 0.055 + pf.bank * 0.3, 1 - Math.exp(-9 * rawDt));
     camera.rotateZ(state.smoothRoll);
 
     const targetFov = state.mode === 'playing'
-      ? 60 + Math.max(0, (state.speed - CRUISE_SPEED) * 0.55) + (state.nitroActive > 0 ? 6.5 : boosting ? 3.5 : 0)
+      ? 60 + Math.max(0, (state.speed - BASE_CRUISE_SPEED) * 0.55) + (state.nitroActive > 0 ? 6.5 : boosting ? 3.5 : 0)
       : 57;
     if (Math.abs(camera.fov - targetFov) > 0.04) {
-      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * frameDt));
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * rawDt));
       camera.updateProjectionMatrix();
     }
 
@@ -768,10 +976,13 @@ async function bootstrap(): Promise<void> {
 
   (window as unknown as { __GAME__: unknown }).__GAME__ = {
     getState: () => ({
-      level: levelId, mode: state.mode, biome: world.getSegmentAt(state.s).id,
+      level: levelId, isEndless, mode: state.mode, biome: world.getSegmentAt(state.s).id,
       s: Number(state.s.toFixed(2)), x: Number(state.x.toFixed(2)), y: Number(state.y.toFixed(2)),
       speed: Number(state.speed.toFixed(2)), bottles: state.bottles,
       score: Math.floor(state.score), combo: state.bottleCombo, nitro: Math.round(state.nitroCharge),
+      cash: progression.cash, upgrades: progression.upgrades,
+      lap: state.lap, hearts: state.hearts, distanceKm: Number((state.totalDistance / 1000).toFixed(2)),
+      bossHp: world.boss ? Math.round(world.boss.hp) : null,
       magnetTimer: Number(state.magnetTimer.toFixed(2)), shieldActive: state.shieldActive,
       peakY: Number(state.peakY.toFixed(2)), stars: state.lastStars,
       livery: currentLivery, timer: Number(state.timer.toFixed(2)), quality, crashCount: state.crashCount
