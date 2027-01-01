@@ -40,10 +40,10 @@ export class ParticleSystem {
 
     const mat = new THREE.PointsMaterial({
       map: puffTex,
-      size: 0.92,
+      size: 0.48,
       vertexColors: true,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.78,
       depthWrite: false,
       sizeAttenuation: true
     });

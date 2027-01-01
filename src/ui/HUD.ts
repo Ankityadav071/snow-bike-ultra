@@ -12,6 +12,8 @@ export interface HUDCallbacks {
 
 export class HUD {
   private readonly timerEl: HTMLElement;
+  private readonly coinEl: HTMLElement;
+  private readonly coinPill: HTMLElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
   private readonly cpTicksWrap: HTMLElement;
@@ -28,7 +30,7 @@ export class HUD {
   private readonly finishTime: HTMLElement;
   private readonly newBest: HTMLElement;
   private readonly statBest: HTMLElement;
-  private readonly statBoosts: HTMLElement;
+  private readonly statCoins: HTMLElement;
   private readonly statCrashes: HTMLElement;
   private readonly btnQuality: HTMLButtonElement;
   private readonly tabSubway: HTMLButtonElement;
@@ -47,7 +49,10 @@ export class HUD {
     root.innerHTML = `
       <div class="hud-top">
         <div class="hud-row">
-          <div class="glass-pill"><small>TIME</small><span id="ui-timer">00.00</span></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <div class="glass-pill"><small>TIME</small><span id="ui-timer">00.00</span></div>
+            <div class="glass-pill" id="ui-coin-pill" style="color:#ffd84d"><small>●</small><span id="ui-coins">0</span></div>
+          </div>
           <div class="hud-actions">
             <button class="chip-btn ${initialQuality === 'ultra' ? 'ultra' : ''}" id="btn-quality" title="Graphics Quality">${initialQuality.toUpperCase()}</button>
             <button class="chip-btn" id="btn-mute" title="Toggle Sound" aria-label="Toggle Sound">
@@ -87,12 +92,12 @@ export class HUD {
             <button class="level-tab ${initialLevel === 'snowy-farm' ? 'active' : ''}" id="tab-snow">Snowy Farm</button>
           </div>
           <h1 class="title" id="ui-title">INDIAN<br/>SUBWAY</h1>
-          <p class="subtitle" id="ui-subtitle">4 tracks, oncoming trains &amp; left/right roads</p>
+          <p class="subtitle" id="ui-subtitle">Drag L/R · Swipe Up Jump · Down Duck</p>
         </div>
         <div class="cta-stack">
           <div class="swipe-hint">
             <div class="swipe-track"><div class="swipe-knob"></div></div>
-            <span>Swipe / Drag to Steer</span>
+            <span>Drag Steer · Swipe ↑ Jump · ↓ Duck</span>
           </div>
           <button class="btn-primary" id="btn-play">PLAY</button>
           <div class="best-pill" id="ui-start-best" style="display:none">BEST: --</div>
@@ -107,7 +112,7 @@ export class HUD {
           <div class="new-best" id="ui-new-best" style="display:none">New Best Time</div>
           <div class="stats-grid">
             <div class="stat-box"><strong id="ui-stat-best">--</strong><span>Best</span></div>
-            <div class="stat-box"><strong id="ui-stat-boosts">0</strong><span>Boosts</span></div>
+            <div class="stat-box"><strong id="ui-stat-coins">0</strong><span>Coins</span></div>
             <div class="stat-box"><strong id="ui-stat-crashes">0</strong><span>Crashes</span></div>
           </div>
           <button class="btn-primary" id="btn-again" style="width:100%">RACE AGAIN</button>
@@ -116,11 +121,13 @@ export class HUD {
 
       <div class="loading-screen" id="ui-loading">
         <div class="spinner"></div>
-        <div>Loading PBR World…</div>
+        <div>Loading World…</div>
       </div>
     `;
 
     this.timerEl = root.querySelector('#ui-timer')!;
+    this.coinEl = root.querySelector('#ui-coins')!;
+    this.coinPill = root.querySelector('#ui-coin-pill')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
     this.cpTicksWrap = root.querySelector('#ui-cp-wrap')!;
@@ -136,7 +143,7 @@ export class HUD {
     this.finishTime = root.querySelector('#ui-fin-time')!;
     this.newBest = root.querySelector('#ui-new-best')!;
     this.statBest = root.querySelector('#ui-stat-best')!;
-    this.statBoosts = root.querySelector('#ui-stat-boosts')!;
+    this.statCoins = root.querySelector('#ui-stat-coins')!;
     this.statCrashes = root.querySelector('#ui-stat-crashes')!;
     this.btnQuality = root.querySelector('#btn-quality')!;
     this.tabSubway = root.querySelector('#tab-subway')!;
@@ -158,9 +165,10 @@ export class HUD {
     const isSubway = id === 'indian-subway';
     this.tabSubway.classList.toggle('active', isSubway);
     this.tabSnow.classList.toggle('active', !isSubway);
+    this.coinPill.style.display = isSubway ? 'inline-flex' : 'none';
     this.titleEl.innerHTML = isSubway ? 'INDIAN<br/>SUBWAY' : 'SNOW BIKE<br/>ULTRA';
     this.subtitleEl.textContent = isSubway
-      ? '4 rail tracks, oncoming trains & left/right roads'
+      ? 'Drag L/R · Swipe Up Jump · Down Duck'
       : 'Ride the alpine snow pass, hit ramps & clear the tractor';
     this.cpTicksWrap.innerHTML = cpPositions
       .map((s, i) => `<div class="cp-tick" id="ui-cp-${i}" style="left:${((s / trackLength) * 100).toFixed(2)}%"></div>`)
@@ -182,6 +190,10 @@ export class HUD {
 
   public setTrainWarning(show: boolean): void {
     this.trainWarnEl.classList.toggle('show', show);
+  }
+
+  public setCoins(coins: number): void {
+    this.coinEl.textContent = String(coins);
   }
 
   public setBestTime(best: number): void {
@@ -215,6 +227,7 @@ export class HUD {
 
   public resetProgress(): void {
     this.timerEl.textContent = '00.00';
+    this.coinEl.textContent = '0';
     this.progressFill.style.width = '0%';
     this.progressDot.style.left = '0%';
     this.cpTicks.forEach((el) => el.classList.remove('reached'));
@@ -232,10 +245,10 @@ export class HUD {
     this.speedGauge.classList.toggle('boosting', boosting);
   }
 
-  public showFinish(time: number, best: number, isNewBest: boolean, boosts: number, crashes: number): void {
+  public showFinish(time: number, best: number, isNewBest: boolean, coins: number, crashes: number): void {
     this.finishTime.textContent = `${time.toFixed(2)}s`;
     this.statBest.textContent = `${best.toFixed(2)}s`;
-    this.statBoosts.textContent = String(boosts);
+    this.statCoins.textContent = String(coins);
     this.statCrashes.textContent = String(crashes);
     this.newBest.style.display = isNewBest ? 'inline-block' : 'none';
     this.setBestTime(best);

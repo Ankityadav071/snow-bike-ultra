@@ -25,14 +25,14 @@ export function createPhysicalSky(initialTheme: SkyTheme = 'snow'): SkySystem {
 
   function applyThemeColors(theme: SkyTheme): void {
     if (theme === 'indian-subway') {
-      // Warm cinematic Indian golden-dusk sky (makes train headlights & streetlights POP!)
-      sunDirection.set(-0.35, 0.22, -0.91).normalize();
+      // Crisp bright sunlit Indian afternoon sky (high train/track visibility like Subway Surfers!)
+      sunDirection.set(0.42, 0.56, -0.71).normalize();
       uniforms.uSunDir.value.copy(sunDirection);
-      uniforms.uZenith.value.setRGB(0.06, 0.13, 0.30);
-      uniforms.uMidSky.value.setRGB(0.24, 0.32, 0.54);
-      uniforms.uHorizon.value.setRGB(0.92, 0.64, 0.42);
-      uniforms.uSunWarm.value.setRGB(1.15, 0.72, 0.36);
-      uniforms.uBounce.value.setRGB(0.24, 0.22, 0.24);
+      uniforms.uZenith.value.setRGB(0.06, 0.25, 0.62);
+      uniforms.uMidSky.value.setRGB(0.24, 0.52, 0.85);
+      uniforms.uHorizon.value.setRGB(0.84, 0.88, 0.92);
+      uniforms.uSunWarm.value.setRGB(1.08, 0.92, 0.72);
+      uniforms.uBounce.value.setRGB(0.32, 0.34, 0.38);
     } else {
       sunDirection.set(0.58, 0.34, -0.74).normalize();
       uniforms.uSunDir.value.copy(sunDirection);

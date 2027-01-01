@@ -179,6 +179,9 @@ export class AudioEngine {
     src.start(t);
     src.stop(t + 0.52);
   }
+  public coin(): void {
+    this.tone(987.77, 1318.5, 0.11, 'sine', 0.085);
+  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);
