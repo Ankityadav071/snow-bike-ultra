@@ -332,6 +332,38 @@ export class AudioEngine {
     this.tone(190, 62, 0.2, 'sawtooth', 0.13);
     this.tone(520, 180, 0.14, 'square', 0.08);
   }
+  public strike(): void {
+    this.tone(620, 160, 0.14, 'sawtooth', 0.14);
+    this.tone(940, 280, 0.1, 'triangle', 0.12);
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1900, t);
+    filter.frequency.exponentialRampToValueAtTime(480, t + 0.16);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    src.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    src.start(t); src.stop(t + 0.2);
+  }
+  public slide(): void {
+    this.tone(360, 180, 0.18, 'sine', 0.07);
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1500, t);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    src.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    src.start(t); src.stop(t + 0.3);
+  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);

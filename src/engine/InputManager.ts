@@ -8,9 +8,11 @@ export class InputManager {
   private startY = 0;
   private pendingDeltaX = 0;
   private jumpQueued = false;
+  private slideQueued = false;
+  private strikeQueued = false;
   private nitroQueued = false;
   private hornQueued = false;
-  private swipeJumpSent = false;
+  private swipeSent = false;
   private lastTapTime = 0;
   private readonly shell: HTMLElement;
   private readonly onFirstGesture: () => void;
@@ -41,7 +43,7 @@ export class InputManager {
     if ((e.target as HTMLElement | null)?.closest('button')) return;
     this.onFirstGesture();
     const now = performance.now();
-    if (now - this.lastTapTime < 280) {
+    if (now - this.lastTapTime < 260) {
       this.nitroQueued = true;
       this.lastTapTime = 0;
     } else {
@@ -50,7 +52,7 @@ export class InputManager {
     this.dragActive = true;
     this.lastX = e.clientX;
     this.startY = e.clientY;
-    this.swipeJumpSent = false;
+    this.swipeSent = false;
     this.pendingDeltaX = 0;
   };
 
@@ -58,16 +60,22 @@ export class InputManager {
     if (!this.dragActive) return;
     this.pendingDeltaX += e.clientX - this.lastX;
     this.lastX = e.clientX;
-    if (!this.swipeJumpSent && this.startY - e.clientY > 40) {
-      this.jumpQueued = true;
-      this.swipeJumpSent = true;
+    if (!this.swipeSent) {
+      const dy = this.startY - e.clientY;
+      if (dy > 38) {
+        this.jumpQueued = true;
+        this.swipeSent = true;
+      } else if (dy < -38) {
+        this.slideQueued = true;
+        this.swipeSent = true;
+      }
     }
   };
 
   private handleUp = (): void => {
     this.dragActive = false;
     this.pendingDeltaX = 0;
-    this.swipeJumpSent = false;
+    this.swipeSent = false;
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -76,6 +84,12 @@ export class InputManager {
     if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
       this.jumpQueued = true;
       this.onStartKey();
+    }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      this.slideQueued = true;
+    }
+    if (e.code === 'KeyF' || e.code === 'KeyX' || e.code === 'KeyJ') {
+      this.strikeQueued = true;
     }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
       this.nitroQueued = true;
@@ -96,6 +110,14 @@ export class InputManager {
     if (this.jumpQueued) { this.jumpQueued = false; return true; }
     return false;
   }
+  public consumeSlide(): boolean {
+    if (this.slideQueued) { this.slideQueued = false; return true; }
+    return false;
+  }
+  public consumeStrike(): boolean {
+    if (this.strikeQueued) { this.strikeQueued = false; return true; }
+    return false;
+  }
   public consumeNitro(): boolean {
     if (this.nitroQueued) { this.nitroQueued = false; return true; }
     return false;
@@ -106,6 +128,8 @@ export class InputManager {
   }
 
   public queueJump(): void { this.jumpQueued = true; }
+  public queueSlide(): void { this.slideQueued = true; }
+  public queueStrike(): void { this.strikeQueued = true; }
   public queueNitro(): void { this.nitroQueued = true; }
   public queueHorn(): void { this.hornQueued = true; }
 

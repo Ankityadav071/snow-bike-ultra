@@ -25,7 +25,16 @@ export interface HUDCallbacks {
   onBuyUpgrade: (id: UpgradeId) => boolean;
   onHorn: () => void;
   onJump: () => void;
+  onSlide: () => void;
+  onStrike: () => void;
   onNitro: () => void;
+}
+
+export interface StoryBriefingMeta {
+  actTag: string;
+  bossName: string;
+  introLine: string;
+  isEndless: boolean;
 }
 
 export interface ProgressMarker {
@@ -53,8 +62,10 @@ export class HUD {
   private readonly distEl: HTMLElement;
   private readonly bossWrap: HTMLElement;
   private readonly bossNameEl: HTMLElement;
+  private readonly bossSubEl: HTMLElement;
   private readonly bossFillEl: HTMLElement;
   private readonly storyBanner: HTMLElement;
+  private readonly storyModal: HTMLElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
   private readonly nitroFill: HTMLElement;
@@ -69,6 +80,7 @@ export class HUD {
   private readonly speedVal: HTMLElement;
   private readonly thumbControls: HTMLElement;
   private readonly btnNitro: HTMLButtonElement;
+  private readonly btnStrike: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
   private readonly startOverlay: HTMLElement;
   private readonly finishOverlay: HTMLElement;
@@ -106,6 +118,7 @@ export class HUD {
     subtitle: string,
     trackLength: number,
     isEndless: boolean,
+    storyMeta: StoryBriefingMeta,
     checkpointPositions: number[],
     biomeMarkers: ProgressMarker[],
     bestStarsByLevel: Record<LevelId, number>,
@@ -187,7 +200,7 @@ export class HUD {
           <span class="dist-pill" id="ui-dist">0.00 KM</span>
         </div>
         <div class="boss-wrap" id="ui-boss-wrap" style="display:none">
-          <div class="boss-label"><span class="boss-skull">💀</span><strong id="ui-boss-name">DON BHAIRAVA</strong><span class="boss-sub">BOSS</span></div>
+          <div class="boss-label"><span class="boss-skull">💀</span><strong id="ui-boss-name">DON BHAIRAVA</strong><span class="boss-sub" id="ui-boss-sub">BOSS</span></div>
           <div class="boss-track"><div class="boss-fill" id="ui-boss-fill"></div></div>
         </div>
       </div>
@@ -198,9 +211,11 @@ export class HUD {
       <div class="thumb-controls" id="ui-thumb-controls">
         <div class="thumb-left">
           <button class="action-btn horn-btn" id="btn-horn" aria-label="Horn">📣</button>
+          <button class="action-btn slide-btn" id="btn-slide" aria-label="Slide">↓</button>
           <button class="action-btn jump-btn" id="btn-jump" aria-label="Jump">↑</button>
         </div>
         <div class="thumb-right">
+          <button class="action-btn strike-btn" id="btn-strike" aria-label="Strike">⚔️</button>
           <button class="action-btn nitro-btn" id="btn-nitro" aria-label="Nitro">⚡</button>
           <div class="speed-gauge" id="ui-speed-wrap">
             <strong id="ui-speed">0</strong>
@@ -228,11 +243,12 @@ export class HUD {
               <button class="livery-dot saffron ${initialLivery === 'saffron' ? 'active' : ''}" data-livery="saffron" title="Saffron Fire"></button>
               <button class="livery-dot emerald ${initialLivery === 'emerald' ? 'active' : ''}" data-livery="emerald" title="Himalayan Emerald"></button>
             </div>
+            <button class="story-pill" id="btn-open-story">📖 STORY</button>
             <button class="garage-pill" id="btn-open-garage">🔧 GARAGE <b id="ui-garage-cash">₹${progression.cash}</b></button>
           </div>
           <div class="swipe-hint">
             <div class="swipe-track"><div class="swipe-knob"></div></div>
-            <span>Drag Steer · Swipe ↑ Jump · Double-Tap ⚡</span>
+            <span>Drag · ↑ Jump · ↓ Slide · ⚔️ Strike</span>
           </div>
           <button class="btn-primary" id="btn-play">${isEndless ? 'START LOOP' : 'RIDE NOW'}</button>
           <div class="best-pill" id="ui-start-best" style="display:none">BEST: --</div>
@@ -259,6 +275,31 @@ export class HUD {
             <button class="btn-primary ${nextLvl ? 'btn-secondary' : ''}" id="btn-again">RIDE AGAIN</button>
             <button class="btn-primary btn-secondary btn-garage-sm" id="btn-fin-garage">🔧 GARAGE & MISSIONS</button>
           </div>
+        </div>
+      </div>
+
+      <div class="overlay hidden garage-overlay" id="ui-story-modal">
+        <div class="story-card">
+          <div class="garage-head">
+            <div>
+              <div class="badge story-act-badge">${storyMeta.isEndless ? '∞ HIGHWAY MODE' : `${storyMeta.actTag} · RESCUE MEERA`}</div>
+              <h3>${storyMeta.isEndless ? 'ENDLESS LOOP' : 'MISSION: SAVE MEERA'}</h3>
+            </div>
+            <button class="chip-btn" id="btn-close-story" aria-label="Close">✕</button>
+          </div>
+          <div class="story-beats">
+            <div class="beat-box"><span>🚨</span><strong>1. KIDNAP</strong><small>Don Bhairava kidnapped Meera!</small></div>
+            <div class="beat-box"><span>🧟</span><strong>2. CHASE</strong><small>Slide gates &amp; strike zombies!</small></div>
+            <div class="beat-box"><span>💀</span><strong>3. BOSS K.O.</strong><small>Defeat ${storyMeta.bossName}!</small></div>
+          </div>
+          <div class="story-quote">${storyMeta.introLine}</div>
+          <div class="story-controls-strip">
+            <span><b>↑</b> Jump</span>
+            <span><b>↓</b> Slide Gate</span>
+            <span><b>⚔️</b> Strike Boss/Zombie</span>
+            <span><b>⚡</b> Nitro</span>
+          </div>
+          <button class="btn-primary story-go-btn" id="btn-story-play">${storyMeta.isEndless ? 'START LOOP' : 'RIDE &amp; RESCUE!'}</button>
         </div>
       </div>
 
@@ -298,8 +339,10 @@ export class HUD {
     this.distEl = root.querySelector('#ui-dist')!;
     this.bossWrap = root.querySelector('#ui-boss-wrap')!;
     this.bossNameEl = root.querySelector('#ui-boss-name')!;
+    this.bossSubEl = root.querySelector('#ui-boss-sub')!;
     this.bossFillEl = root.querySelector('#ui-boss-fill')!;
     this.storyBanner = root.querySelector('#ui-story-line')!;
+    this.storyModal = root.querySelector('#ui-story-modal')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
     this.nitroFill = root.querySelector('#ui-nitro-fill')!;
@@ -314,6 +357,7 @@ export class HUD {
     this.speedVal = root.querySelector('#ui-speed')!;
     this.thumbControls = root.querySelector('#ui-thumb-controls')!;
     this.btnNitro = root.querySelector('#btn-nitro')!;
+    this.btnStrike = root.querySelector('#btn-strike')!;
     this.toastEl = root.querySelector('#ui-toast')!;
     this.startOverlay = root.querySelector('#ui-start')!;
     this.finishOverlay = root.querySelector('#ui-finish')!;
@@ -341,6 +385,11 @@ export class HUD {
     this.garageMissionsEl = root.querySelector('#ui-missions-list')!;
 
     root.querySelector('#btn-play')!.addEventListener('click', cb.onPlay);
+    root.querySelector('#btn-story-play')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.storyModal.classList.add('hidden');
+      cb.onPlay();
+    });
     root.querySelector('#btn-again')!.addEventListener('click', cb.onRestart);
     this.btnNextLvl?.addEventListener('click', cb.onNextLevel);
     root.querySelector('#btn-restart')!.addEventListener('click', cb.onRestart);
@@ -348,13 +397,24 @@ export class HUD {
     this.btnQuality.addEventListener('click', cb.onToggleQuality);
 
     root.querySelector('#btn-horn')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onHorn(); });
+    root.querySelector('#btn-slide')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onSlide(); });
     root.querySelector('#btn-jump')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onJump(); });
+    this.btnStrike.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onStrike(); });
     this.btnNitro.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onNitro(); });
 
     const openGarage = (e: Event) => { e.stopPropagation(); this.renderGarage(); this.garageModal.classList.remove('hidden'); };
     root.querySelector('#btn-open-garage')!.addEventListener('click', openGarage);
     root.querySelector('#btn-fin-garage')!.addEventListener('click', openGarage);
     root.querySelector('#btn-close-garage')!.addEventListener('click', (e) => { e.stopPropagation(); this.garageModal.classList.add('hidden'); });
+
+    root.querySelector('#btn-open-story')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.storyModal.classList.remove('hidden');
+    });
+    root.querySelector('#btn-close-story')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.storyModal.classList.add('hidden');
+    });
 
     this.liveryBtns.forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -472,12 +532,24 @@ export class HUD {
     this.timerEl.textContent = distKm.toFixed(1);
   }
 
-  public setBossStatus(visible: boolean, name = '', hpPct = 100): void {
+  public setBossStatus(visible: boolean, name = '', hpPct = 100, weakSpot = false): void {
     this.bossWrap.style.display = visible ? 'block' : 'none';
     if (visible) {
       this.bossNameEl.textContent = name;
       this.bossFillEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+      this.bossWrap.classList.toggle('weak-spot', weakSpot);
+      this.bossSubEl.textContent = weakSpot ? 'STRIKE NOW!' : 'BOSS';
+    } else {
+      this.bossWrap.classList.remove('weak-spot');
     }
+  }
+
+  public showStoryModal(visible: boolean): void {
+    this.storyModal.classList.toggle('hidden', !visible);
+  }
+
+  public setStrikeReady(ready: boolean): void {
+    this.btnStrike.classList.toggle('cooling', !ready);
   }
 
   public showStoryLine(text: string, duration = 2.9): void {
@@ -520,7 +592,7 @@ export class HUD {
     this.comboEl.classList.toggle('hot', mult >= 2);
   }
 
-  public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water' | 'biome', duration = 1.0): void {
+  public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water' | 'biome' | 'boss', duration = 1.0): void {
     this.toastEl.textContent = msg;
     this.toastEl.className = `toast show ${kind}`;
     this.toastTimer = duration;

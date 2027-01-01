@@ -184,7 +184,7 @@ export interface JourneyObstacle {
   halfW: number;
   halfL: number;
   clearH: number;
-  type: 'auto' | 'truck' | 'scooter' | 'zombie' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall';
+  type: 'auto' | 'truck' | 'scooter' | 'zombie' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall' | 'overhead' | 'bomb';
   clearedGiven?: boolean;
   nearMissGiven?: boolean;
   smashed?: boolean;
@@ -213,6 +213,10 @@ export interface JourneyBoss {
   hitFlash: number;
   taunt66: boolean;
   taunt33: boolean;
+  weakSpotActive: boolean;
+  weakSpotTimer: number;
+  weakSpotCooldown: number;
+  bombCooldown: number;
 }
 
 export interface JourneyBottle {
@@ -286,9 +290,12 @@ export interface JourneyWorld {
   };
   update(time: number, dt: number, playerPos?: THREE.Vector3, playerFwd?: THREE.Vector3, playerS?: number): void;
   honkNear(playerS: number, playerX: number): boolean;
+  spawnBossBomb(s: number, x: number): boolean;
+  clearBossBombs(): void;
   resetCollectibles(): void;
   resetTraffic(): void;
   resetRampsFrom(s: number): void;
+  dispose(): void;
 }
 
 function buildSplineControlPoints(totalLength: number, seed: number): THREE.Vector3[] {
@@ -635,6 +642,72 @@ function createBarricade(matYellow: THREE.MeshStandardMaterial, matDark: THREE.M
     beacon.position.set(rx, 1.15, 0); g.add(beacon);
   });
   return g;
+}
+
+/**
+ * Low Overhead Barrier / Laser Slide Gate — rider MUST Slide (↓) underneath!
+ */
+function createOverheadGate(
+  matDark: THREE.MeshStandardMaterial,
+  matSign: THREE.MeshStandardMaterial,
+  matLaser: THREE.MeshBasicMaterial,
+  matReflect: THREE.MeshBasicMaterial,
+  width = 5.4
+): THREE.Group {
+  const g = new THREE.Group();
+  const colGeo = new THREE.BoxGeometry(0.26, 3.6, 0.28);
+  const footGeo = new THREE.BoxGeometry(0.46, 0.14, 0.72);
+  [-width / 2, width / 2].forEach((px) => {
+    const col = new THREE.Mesh(colGeo, matDark);
+    col.position.set(px, 1.8, 0); col.castShadow = true; g.add(col);
+    const foot = new THREE.Mesh(footGeo, matDark);
+    foot.position.set(px, 0.07, 0); g.add(foot);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), matReflect);
+    beacon.position.set(px, 3.68, 0); g.add(beacon);
+  });
+  // Top warning board ("SLIDE ↓") leaving clear gap underneath at y = 0..1.55
+  const board = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.92, 0.24), matSign);
+  board.position.set(0, 2.38, 0); board.castShadow = true; g.add(board);
+  // Lower glowing red-amber laser beam (visual danger bar at standing rider head/chest height)
+  const laser = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.16, 0.12), matLaser);
+  laser.position.set(0, 1.66, 0); g.add(laser);
+  // Thin top structural bar
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.22, 0.32), matDark);
+  topBar.position.set(0, 3.05, 0); g.add(topBar);
+  return g;
+}
+
+/**
+ * Glowing Red Boss Hazard Bomb Barrel with pulsing ground telegraph ring!
+ */
+function createBombBarrel(): { group: THREE.Group; ring: THREE.Mesh; capMat: THREE.MeshBasicMaterial } {
+  const g = new THREE.Group();
+  const matBody = new THREE.MeshStandardMaterial({ color: '#b51818', emissive: '#5a0909', emissiveIntensity: 0.45, roughness: 0.36, metalness: 0.42 });
+  const matBand = new THREE.MeshStandardMaterial({ color: '#f5c226', roughness: 0.42, metalness: 0.35 });
+  const capMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 0.9, 0.2) });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 1.15, 14), matBody);
+  body.position.y = 0.58; body.castShadow = true; g.add(body);
+  const band1 = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.14, 14), matBand);
+  band1.position.y = 0.35; g.add(band1);
+  const band2 = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.14, 14), matBand);
+  band2.position.y = 0.85; g.add(band2);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), capMat);
+  cap.position.y = 1.24; g.add(cap);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.92, 1.34, 24),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(3.2, 0.35, 0.2),
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.08;
+  g.add(ring);
+  return { group: g, ring, capMat };
 }
 
 /**
@@ -1313,6 +1386,32 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     return segments[segments.length - 1];
   };
 
+  // Cached zero-GC atmosphere color buffers so per-frame updates allocate zero heap objects
+  const _atmFogA = new THREE.Color();
+  const _atmFogB = new THREE.Color();
+  const _atmSunA = new THREE.Color();
+  const _atmSunB = new THREE.Color();
+  const _atmHSkyA = new THREE.Color();
+  const _atmHSkyB = new THREE.Color();
+  const _atmHGndA = new THREE.Color();
+  const _atmHGndB = new THREE.Color();
+  const _atmOut = {
+    biome: segments[0].palette,
+    skyProgress: 0,
+    fogColor: new THREE.Color(),
+    fogDensity: 0,
+    sunColor: new THREE.Color(),
+    sunIntensity: 0,
+    hemiSky: new THREE.Color(),
+    hemiGround: new THREE.Color(),
+    hemiIntensity: 0,
+    exposure: 0,
+    headlight: 0,
+    snowfall: 0,
+    rainfall: 0,
+    petals: 0
+  };
+
   const getBlendedAtmosphere = (s: number) => {
     const ss = isEndless ? ((s % trackLength) + trackLength) % trackLength : s;
     let idx = segments.length - 1;
@@ -1331,22 +1430,21 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       next = segments[0].palette;
       t = THREE.MathUtils.smoothstep(ss, segments[idx].end - blendW, segments[idx].end);
     }
-    return {
-      biome: cur,
-      skyProgress: THREE.MathUtils.lerp(cur.skyProgress, next.skyProgress, t),
-      fogColor: new THREE.Color(cur.fogColor).lerp(new THREE.Color(next.fogColor), t),
-      fogDensity: THREE.MathUtils.lerp(cur.fogDensity, next.fogDensity, t),
-      sunColor: new THREE.Color(cur.sunColor).lerp(new THREE.Color(next.sunColor), t),
-      sunIntensity: THREE.MathUtils.lerp(cur.sunIntensity, next.sunIntensity, t),
-      hemiSky: new THREE.Color(cur.hemiSky).lerp(new THREE.Color(next.hemiSky), t),
-      hemiGround: new THREE.Color(cur.hemiGround).lerp(new THREE.Color(next.hemiGround), t),
-      hemiIntensity: THREE.MathUtils.lerp(cur.hemiIntensity, next.hemiIntensity, t),
-      exposure: THREE.MathUtils.lerp(cur.exposure, next.exposure, t),
-      headlight: THREE.MathUtils.lerp(cur.headlight, next.headlight, t),
-      snowfall: THREE.MathUtils.lerp(cur.snowfall, next.snowfall, t),
-      rainfall: THREE.MathUtils.lerp(cur.rainfall, next.rainfall, t),
-      petals: THREE.MathUtils.lerp(cur.petals, next.petals, t)
-    };
+    _atmOut.biome = cur;
+    _atmOut.skyProgress = THREE.MathUtils.lerp(cur.skyProgress, next.skyProgress, t);
+    _atmOut.fogColor.copy(_atmFogA.set(cur.fogColor)).lerp(_atmFogB.set(next.fogColor), t);
+    _atmOut.fogDensity = THREE.MathUtils.lerp(cur.fogDensity, next.fogDensity, t);
+    _atmOut.sunColor.copy(_atmSunA.set(cur.sunColor)).lerp(_atmSunB.set(next.sunColor), t);
+    _atmOut.sunIntensity = THREE.MathUtils.lerp(cur.sunIntensity, next.sunIntensity, t);
+    _atmOut.hemiSky.copy(_atmHSkyA.set(cur.hemiSky)).lerp(_atmHSkyB.set(next.hemiSky), t);
+    _atmOut.hemiGround.copy(_atmHGndA.set(cur.hemiGround)).lerp(_atmHGndB.set(next.hemiGround), t);
+    _atmOut.hemiIntensity = THREE.MathUtils.lerp(cur.hemiIntensity, next.hemiIntensity, t);
+    _atmOut.exposure = THREE.MathUtils.lerp(cur.exposure, next.exposure, t);
+    _atmOut.headlight = THREE.MathUtils.lerp(cur.headlight, next.headlight, t);
+    _atmOut.snowfall = THREE.MathUtils.lerp(cur.snowfall, next.snowfall, t);
+    _atmOut.rainfall = THREE.MathUtils.lerp(cur.rainfall, next.rainfall, t);
+    _atmOut.petals = THREE.MathUtils.lerp(cur.petals, next.petals, t);
+    return _atmOut;
   };
 
   const group = new THREE.Group();
@@ -1516,6 +1614,25 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     spline.place(truck, s, x, 0); group.add(truck);
     obstacles.push({ s, x, halfW: 1.32, halfL: 3.65, clearH: 3.2, type: 'truck', mesh: truck, baseS: s, baseX: x, moveSpeed: 0, targetX: x });
   };
+  // Shared painted "SLIDE ↓" overhead gate texture & glowing laser material
+  const slideCanvas = document.createElement('canvas'); slideCanvas.width = 256; slideCanvas.height = 64;
+  const sCtx = slideCanvas.getContext('2d')!;
+  sCtx.fillStyle = '#181a20'; sCtx.fillRect(0, 0, 256, 64);
+  for (let i = -1; i < 8; i++) {
+    sCtx.fillStyle = '#f5b81a';
+    sCtx.beginPath();
+    sCtx.moveTo(i * 42, 0); sCtx.lineTo(i * 42 + 18, 0);
+    sCtx.lineTo(i * 42 + 4, 64); sCtx.lineTo(i * 42 - 14, 64);
+    sCtx.closePath(); sCtx.fill();
+  }
+  sCtx.fillStyle = 'rgba(18, 22, 28, 0.88)'; sCtx.fillRect(58, 10, 140, 44);
+  sCtx.fillStyle = '#ffe159'; sCtx.font = 'bold 26px sans-serif';
+  sCtx.textAlign = 'center'; sCtx.textBaseline = 'middle';
+  sCtx.fillText('SLIDE ↓', 128, 34);
+  const slideTex = new THREE.CanvasTexture(slideCanvas); slideTex.colorSpace = THREE.SRGBColorSpace;
+  const matOverheadSign = new THREE.MeshStandardMaterial({ map: slideTex, emissive: '#5a3a08', emissiveIntensity: 0.35, roughness: 0.48 });
+  const matOverheadLaser = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.48, 0.16) });
+
   const addBarricade = (s: number, x: number, width = 3.2) => {
     const bar = createBarricade(matBarricadeY, matDark, matReflect, width);
     spline.place(bar, s, x, 0); group.add(bar);
@@ -1525,6 +1642,42 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     pushCone(s - 2.6, x + width * 0.45);
     pushCone(s - 5.4, x);
     placeWarningStrip(s - 3.9, x);
+  };
+  const addOverhead = (s: number, x: number, width = 5.2) => {
+    const gate = createOverheadGate(matDark, matOverheadSign, matOverheadLaser, matReflect, width);
+    spline.place(gate, s, x, 0); group.add(gate);
+    obstacles.push({ s, x, halfW: width * 0.48, halfL: 0.55, clearH: 3.1, type: 'overhead', mesh: gate });
+    placeWarningStrip(s - 3.2, x);
+  };
+
+  // Pre-allocated pool of 6 Boss Hazard Bomb Barrels (zero runtime geometry allocation!)
+  const bombPool: { obs: JourneyObstacle; ring: THREE.Mesh; capMat: THREE.MeshBasicMaterial }[] = [];
+  for (let bi = 0; bi < 6; bi++) {
+    const { group: bg, ring, capMat } = createBombBarrel();
+    bg.visible = false;
+    group.add(bg);
+    const obs: JourneyObstacle = { s: -999, x: 0, halfW: 0.72, halfL: 0.72, clearH: 1.28, type: 'bomb', smashed: true, mesh: bg };
+    obstacles.push(obs);
+    bombPool.push({ obs, ring, capMat });
+  }
+  const spawnBossBomb = (s: number, x: number): boolean => {
+    const slot = bombPool.find((p) => p.obs.smashed || !p.obs.mesh?.visible);
+    if (!slot || !slot.obs.mesh) return false;
+    slot.obs.s = s;
+    slot.obs.x = x;
+    slot.obs.smashed = false;
+    slot.obs.clearedGiven = false;
+    slot.obs.nearMissGiven = false;
+    slot.obs.mesh.visible = true;
+    spline.place(slot.obs.mesh, s, x, 0);
+    return true;
+  };
+  const clearBossBombs = (): void => {
+    for (let i = 0; i < bombPool.length; i++) {
+      bombPool[i].obs.smashed = true;
+      if (bombPool[i].obs.mesh) bombPool[i].obs.mesh!.visible = false;
+      bombPool[i].obs.s = -999;
+    }
   };
   const addHay = (s: number, x: number) => {
     const m = factory.createHayBale(1.0); spline.place(m, s, x, 0); group.add(m);
@@ -1937,14 +2090,38 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       }
     }
 
-    // Monster Zombie road-blockers (swaying, horn-scatterable & Nitro-smashable!)
+    // Monster Zombie road-blockers & Subway-Surfers Overhead Slide Gates for rhythmic action!
     if (!isEndless || segIdx % 2 === 0) {
-      const zS1 = id === 'delhi' ? start + 148 : start + Math.min(205, len * 0.48);
+      const zS1 = id === 'delhi' ? start + 148 : start + Math.min(205, len * 0.44);
       if (zS1 < safeEnd - 15) addZombie(zS1, id === 'delhi' ? 2.6 : (segIdx % 2 === 0 ? -2.2 : 2.3));
-      if (len > 380) {
-        const zS2 = start + len * 0.78;
+      if (len > 360) {
+        const zS2 = start + len * 0.72;
         if (zS2 < safeEnd - 12) addZombie(zS2, segIdx % 2 === 0 ? 2.2 : -2.1);
       }
+      if (len > 480) {
+        const zS3 = start + len * 0.86;
+        if (zS3 < safeEnd - 12) {
+          addZombie(zS3, -1.8);
+          addZombie(zS3 + 8, 2.1);
+        }
+      }
+    }
+    // Overhead SLIDE ↓ laser gates across every biome (zero boring empty stretches!)
+    const gS1 = id === 'delhi' ? start + 94 : start + Math.min(138, len * 0.28);
+    if (gS1 < safeEnd - 22) {
+      addOverhead(gS1, id === 'coastal' ? -1.4 : segIdx % 2 === 0 ? 0 : 1.4, 5.4);
+      addBottleLine(gS1 - 4, 3, 4.0, id === 'coastal' ? -1.4 : segIdx % 2 === 0 ? 0 : 1.4, 0.72);
+    }
+    if (len > 390) {
+      const gS2 = start + len * 0.6;
+      if (gS2 < safeEnd - 22) {
+        addOverhead(gS2, segIdx % 2 === 0 ? -1.5 : 1.5, 5.4);
+        addBottleLine(gS2 - 4, 3, 4.0, segIdx % 2 === 0 ? -1.5 : 1.5, 0.72);
+      }
+    }
+    if (len > 540) {
+      const gS3 = start + len * 0.82;
+      if (gS3 < safeEnd - 22) addOverhead(gS3, 0, 5.8);
     }
   });
 
@@ -2014,32 +2191,51 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       defeated: false,
       hitFlash: 0,
       taunt66: false,
-      taunt33: false
+      taunt33: false,
+      weakSpotActive: false,
+      weakSpotTimer: 0,
+      weakSpotCooldown: 4.5,
+      bombCooldown: 2.2
     };
   }
+
+  const distS = (a: number, b: number): number => {
+    const d = Math.abs(a - b);
+    return isEndless ? Math.min(d, trackLength - d) : d;
+  };
 
   return {
     level, isEndless, trackLength, totalLength, segments, spline, group, factory, water,
     ambientFx: ambientFxObj.points, ramps, obstacles, bottles, powerups, checkpoints, boss, riverRanges, barnRanges,
-    getSegmentAt, getBlendedAtmosphere,
+    getSegmentAt, getBlendedAtmosphere, spawnBossBomb, clearBossBombs,
     update(time: number, dt: number, playerPos?: THREE.Vector3, playerFwd?: THREE.Vector3, playerS = 0) {
       factory.updateAnimations(time, dt);
       water.update(time);
       for (let i = 0; i < bottles.length; i++) {
-        const b = bottles[i]; if (b.collected) continue;
+        const b = bottles[i];
+        if (b.collected || distS(b.s, playerS) > 165) continue;
         b.mesh.rotation.y = time * 2.1 + b.phase;
         b.mesh.position.x = b.basePos.x;
         b.mesh.position.z = b.basePos.z;
         b.mesh.position.y = b.basePos.y + Math.sin(time * 3.4 + b.phase) * 0.14;
       }
       for (let i = 0; i < powerups.length; i++) {
-        const pu = powerups[i]; if (pu.collected) continue;
+        const pu = powerups[i];
+        if (pu.collected || distS(pu.s, playerS) > 165) continue;
         pu.mesh.rotation.y = time * 2.4 + pu.phase;
         pu.mesh.position.y = pu.basePos.y + Math.sin(time * 3.8 + pu.phase) * 0.18;
+      }
+      for (let i = 0; i < bombPool.length; i++) {
+        const bp = bombPool[i];
+        if (bp.obs.smashed || !bp.obs.mesh?.visible) continue;
+        const p = 0.85 + Math.sin(time * 14 + i) * 0.25;
+        bp.ring.scale.setScalar(p);
+        bp.capMat.color.setRGB(3.6, Math.sin(time * 18 + i) > 0 ? 1.8 : 0.3, 0.2);
       }
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
         if (!obs.mesh || obs.smashed) continue;
+        if (distS(obs.s, playerS) > 175) continue;
         if (obs.type === 'zombie') {
           const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
           if (hasDodge && obs.targetX !== undefined) {
@@ -2052,7 +2248,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
         if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') continue;
         const spd = obs.moveSpeed ?? 0;
         const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
-        if (spd > 0 && obs.minS !== undefined && obs.maxS !== undefined && Math.abs(obs.s - playerS) < 170) {
+        if (spd > 0 && obs.minS !== undefined && obs.maxS !== undefined) {
           obs.s += spd * dt;
           if (obs.s > obs.maxS) obs.s = obs.minS;
         }
@@ -2069,7 +2265,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
           obs.mesh.rotateZ(obs.dodgeTilt ?? 0);
         }
       }
-      if (meeraMesh) {
+      if (meeraMesh && distS(trackLength, playerS) < 220) {
         meeraMesh.rotation.y = Math.sin(time * 2.5) * 0.25;
       }
       if (boss && !boss.defeated && boss.active) {
@@ -2081,6 +2277,9 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
         if (boss.hitFlash > 0) {
           boss.hitFlash = Math.max(0, boss.hitFlash - dt * 3.8);
           boss.beaconMat.color.setRGB(3.5 + boss.hitFlash * 2, 2.6 * boss.hitFlash, 0.3 + boss.hitFlash * 2);
+        } else if (boss.weakSpotActive) {
+          const pulse = Math.sin(time * 20) > 0;
+          boss.beaconMat.color.setRGB(pulse ? 3.8 : 0.6, pulse ? 2.8 : 3.4, pulse ? 0.4 : 3.8);
         } else {
           const siren = Math.sin(time * 14) > 0;
           boss.beaconMat.color.setRGB(siren ? 3.5 : 0.4, siren ? 0.25 : 0.5, siren ? 0.2 : 3.2);
@@ -2128,13 +2327,27 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
         powerups[i].collected = false; powerups[i].mesh.visible = true;
       }
       for (let i = 0; i < obstacles.length; i++) {
-        obstacles[i].clearedGiven = false; obstacles[i].nearMissGiven = false; obstacles[i].smashed = false;
-        if (obstacles[i].mesh) obstacles[i].mesh!.visible = true;
+        const obs = obstacles[i];
+        obs.clearedGiven = false; obs.nearMissGiven = false;
+        if (obs.type === 'bomb') {
+          obs.smashed = true;
+          if (obs.mesh) obs.mesh.visible = false;
+          obs.s = -999;
+        } else {
+          obs.smashed = false;
+          if (obs.mesh) obs.mesh.visible = true;
+        }
       }
     },
     resetTraffic() {
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
+        if (obs.type === 'bomb') {
+          obs.smashed = true;
+          if (obs.mesh) obs.mesh.visible = false;
+          obs.s = -999;
+          continue;
+        }
         if (obs.baseS !== undefined) obs.s = obs.baseS;
         if (obs.baseX !== undefined) { obs.x = obs.baseX; obs.targetX = obs.baseX; }
         obs.dodgeTilt = 0; obs.nearMissGiven = false; obs.smashed = false;
@@ -2143,11 +2356,22 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       if (boss) {
         boss.hp = boss.maxHp; boss.active = false; boss.defeated = false; boss.hitFlash = 0;
         boss.taunt66 = false; boss.taunt33 = false; boss.x = 0; boss.targetX = 0;
+        boss.weakSpotActive = false; boss.weakSpotTimer = 0; boss.weakSpotCooldown = 4.5; boss.bombCooldown = 2.2;
         boss.mesh.visible = false;
       }
     },
     resetRampsFrom(sMin: number) {
       for (let i = 0; i < ramps.length; i++) if (ramps[i].s >= sMin) ramps[i].triggered = false;
+    },
+    dispose() {
+      group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const mat = mesh.material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat) mat.dispose();
+      });
+      group.parent?.remove(group);
     }
   };
 }

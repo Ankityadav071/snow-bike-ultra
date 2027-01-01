@@ -42,6 +42,8 @@ export class PlayerRig {
   private readonly scarfGeo: THREE.PlaneGeometry;
   private readonly scarfMesh: THREE.Mesh;
   private hornRingLife = 0;
+  private readonly strikeSlash: THREE.Mesh;
+  private strikeLife = 0;
 
   private readonly matBody: THREE.MeshPhysicalMaterial;
   private readonly matAccent: THREE.MeshPhysicalMaterial;
@@ -260,6 +262,24 @@ export class PlayerRig {
     this.magnetRingOuter.visible = false;
     this.root.add(this.magnetRingOuter);
 
+    // Sweeping glowing shockwave slash arc fired on active STRIKE!
+    this.strikeSlash = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 2.25, 24, 1, -Math.PI * 0.42, Math.PI * 0.84),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(3.2, 2.1, 0.55),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    this.strikeSlash.rotation.x = -Math.PI / 2;
+    this.strikeSlash.rotation.z = Math.PI * 0.5;
+    this.strikeSlash.position.set(0, 1.0, -1.35);
+    this.strikeSlash.visible = false;
+    this.root.add(this.strikeSlash);
+
     const screen = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.34, 12, 1, true, -0.85, 1.7), matVisor);
     screen.position.set(0, 0.25, -0.16); screen.rotation.x = -0.5; screen.rotation.y = Math.PI; this.frontFork.add(screen);
     const barCurve = new THREE.CatmullRomCurve3([
@@ -336,6 +356,15 @@ export class PlayerRig {
     this.hornRing.scale.setScalar(0.6);
   }
 
+  public triggerStrike(): void {
+    this.strikeLife = 0.28;
+    this.strikeSlash.visible = true;
+    this.strikeSlash.position.set(0, 1.0, -1.25);
+    this.strikeSlash.scale.setScalar(0.85);
+    this.strikeSlash.rotation.z = Math.PI * 0.5 - 0.35;
+    (this.strikeSlash.material as THREE.MeshBasicMaterial).opacity = 0.95;
+  }
+
   public setHeadlightStrength(alpha01: number): void {
     const a = Math.max(0, Math.min(1, alpha01));
     (this.headlightBeam.material as THREE.MeshBasicMaterial).opacity = Math.min(0.42, a * 0.4);
@@ -370,32 +399,41 @@ export class PlayerRig {
 
   public updatePose(
     dt: number, steerTilt: number, vy: number, speed: number, squash: number,
-    invulnTimer: number, idle: boolean, elapsed: number, boosting = false, airHeight = 0
+    invulnTimer: number, idle: boolean, elapsed: number, boosting = false, airHeight = 0, isSliding = false
   ): void {
     this.wheelAngle += (speed / this.rearRadius) * dt;
     this.rearWheel.rotation.x = -this.wheelAngle;
     this.frontWheel.rotation.x = -this.wheelAngle * (this.rearRadius / this.frontRadius);
 
     const k = 1 - Math.exp(-14 * dt);
+    const kSlide = 1 - Math.exp(-20 * dt);
     this.frontFork.rotation.y = THREE.MathUtils.lerp(this.frontFork.rotation.y, -steerTilt * 0.28, k);
     const s = Math.max(0, Math.min(0.28, squash));
-    this.visual.scale.set(1 + s * 0.12, 1 - s * 0.36, 1 + s * 0.06);
+    const slideSquat = isSliding ? 0.24 : 0;
+    this.visual.scale.set(
+      1 + s * 0.12 + slideSquat * 0.3,
+      1 - s * 0.36 - slideSquat,
+      1 + s * 0.06 + slideSquat * 0.2
+    );
     this.visual.visible = invulnTimer > 0 ? Math.floor(invulnTimer * 16) % 2 === 0 : true;
-    this.bikeBody.position.y = idle ? Math.sin(elapsed * 14) * 0.008 : 0;
+    this.bikeBody.position.y = idle ? Math.sin(elapsed * 14) * 0.008 : (isSliding ? -0.1 : 0);
 
     // Heroic moto mid-air whip/tail-out style when soaring over trucks & autos!
     const airWhip = airHeight > 1.35 ? Math.min(1, (airHeight - 1.35) / 2.2) : 0;
     const whipYaw = airWhip * Math.sin(elapsed * 4.2 + steerTilt * 1.5) * 0.22;
     const whipRoll = airWhip * (steerTilt * 0.22 + 0.16 * Math.sin(elapsed * 4.2));
 
-    this.visual.rotation.z = THREE.MathUtils.lerp(this.visual.rotation.z, -steerTilt * 0.44 + whipRoll, k);
+    this.visual.rotation.z = THREE.MathUtils.lerp(this.visual.rotation.z, -steerTilt * 0.44 + whipRoll + (isSliding ? steerTilt * -0.18 : 0), k);
     this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, -steerTilt * 0.15 + whipYaw, k);
-    const targetPitch = Math.max(-0.26, Math.min(0.42, vy * 0.026 + (boosting ? 0.095 : 0) + airWhip * 0.12));
+    const targetPitch = isSliding
+      ? -0.06
+      : Math.max(-0.26, Math.min(0.42, vy * 0.026 + (boosting ? 0.095 : 0) + airWhip * 0.12));
     this.visual.rotation.x = THREE.MathUtils.lerp(this.visual.rotation.x, targetPitch, 1 - Math.exp(-10 * dt));
 
-    const targetTuck = boosting || airWhip > 0.3 ? 0.32 : 0;
-    this.riderGroup.rotation.x = THREE.MathUtils.lerp(this.riderGroup.rotation.x, targetTuck, k);
-    this.riderGroup.position.y = THREE.MathUtils.lerp(this.riderGroup.position.y, boosting || airWhip > 0.3 ? 0.92 : 1.0, k);
+    const targetTuck = isSliding ? 0.92 : (boosting || airWhip > 0.3 ? 0.32 : 0);
+    const targetRiderY = isSliding ? 0.62 : (boosting || airWhip > 0.3 ? 0.92 : 1.0);
+    this.riderGroup.rotation.x = THREE.MathUtils.lerp(this.riderGroup.rotation.x, targetTuck, isSliding ? kSlide : k);
+    this.riderGroup.position.y = THREE.MathUtils.lerp(this.riderGroup.position.y, targetRiderY, isSliding ? kSlide : k);
     this.riderGroup.rotation.z = THREE.MathUtils.lerp(this.riderGroup.rotation.z, -steerTilt * 0.24 - whipRoll * 0.45, k);
 
     for (let i = 0; i < this.flameCones.length; i++) {
@@ -430,6 +468,16 @@ export class PlayerRig {
       this.hornRing.scale.setScalar(0.6 + p * 8.5);
       (this.hornRing.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.72;
       if (this.hornRingLife <= 0) this.hornRing.visible = false;
+    }
+
+    if (this.strikeLife > 0) {
+      this.strikeLife -= dt;
+      const p = 1 - Math.max(0, this.strikeLife / 0.28);
+      this.strikeSlash.position.set(0, 1.0 + p * 0.12, -1.25 - p * 4.8);
+      this.strikeSlash.scale.setScalar(0.85 + p * 1.45);
+      this.strikeSlash.rotation.z = Math.PI * 0.5 - 0.35 + p * 0.75;
+      (this.strikeSlash.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.95;
+      if (this.strikeLife <= 0) this.strikeSlash.visible = false;
     }
   }
 }

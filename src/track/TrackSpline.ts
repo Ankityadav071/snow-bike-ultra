@@ -62,7 +62,21 @@ export class TrackSpline {
     }
   }
 
-  public getFrame(s: number): TrackFrame {
+  private readonly _tmpPos = new THREE.Vector3();
+  private readonly _tmpFwd = new THREE.Vector3();
+  private readonly _tmpRight = new THREE.Vector3();
+  private readonly _tmpUp = new THREE.Vector3();
+  private readonly _tmpNegFwd = new THREE.Vector3();
+  private readonly _tmpMat = new THREE.Matrix4();
+  private readonly _tmpFrame: TrackFrame = {
+    pos: this._tmpPos,
+    fwd: this._tmpFwd,
+    right: this._tmpRight,
+    up: this._tmpUp,
+    bank: 0
+  };
+
+  public getFrameInto(s: number, out: TrackFrame): TrackFrame {
     const wrapped = this.closed
       ? ((s % this.totalLength) + this.totalLength) % this.totalLength
       : Math.max(0, Math.min(this.totalLength, s));
@@ -70,20 +84,30 @@ export class TrackSpline {
     const i0 = Math.floor(f);
     const i1 = this.closed ? (i0 + 1) % this.lutCount : Math.min(this.lutCount, i0 + 1);
     const a = f - i0;
-    return {
-      pos: new THREE.Vector3().lerpVectors(this.lutPos[i0], this.lutPos[i1], a),
-      fwd: new THREE.Vector3().lerpVectors(this.lutFwd[i0], this.lutFwd[i1], a).normalize(),
-      right: new THREE.Vector3().lerpVectors(this.lutRight[i0], this.lutRight[i1], a).normalize(),
-      up: new THREE.Vector3().lerpVectors(this.lutUp[i0], this.lutUp[i1], a).normalize(),
-      bank: THREE.MathUtils.lerp(this.lutBank[i0], this.lutBank[i1], a)
-    };
+    out.pos.lerpVectors(this.lutPos[i0], this.lutPos[i1], a);
+    out.fwd.lerpVectors(this.lutFwd[i0], this.lutFwd[i1], a).normalize();
+    out.right.lerpVectors(this.lutRight[i0], this.lutRight[i1], a).normalize();
+    out.up.lerpVectors(this.lutUp[i0], this.lutUp[i1], a).normalize();
+    out.bank = THREE.MathUtils.lerp(this.lutBank[i0], this.lutBank[i1], a);
+    return out;
+  }
+
+  public getFrame(s: number): TrackFrame {
+    return this.getFrameInto(s, {
+      pos: new THREE.Vector3(),
+      fwd: new THREE.Vector3(),
+      right: new THREE.Vector3(),
+      up: new THREE.Vector3(),
+      bank: 0
+    });
   }
 
   public place(obj: THREE.Object3D, s: number, x = 0, y = 0): TrackFrame {
-    const f = this.getFrame(s);
+    const f = this.getFrameInto(s, this._tmpFrame);
     obj.position.copy(f.pos).addScaledVector(f.right, x).addScaledVector(f.up, y);
-    const m = new THREE.Matrix4().makeBasis(f.right, f.up, f.fwd.clone().negate());
-    obj.quaternion.setFromRotationMatrix(m);
+    this._tmpNegFwd.copy(f.fwd).negate();
+    this._tmpMat.makeBasis(f.right, f.up, this._tmpNegFwd);
+    obj.quaternion.setFromRotationMatrix(this._tmpMat);
     return f;
   }
 }
