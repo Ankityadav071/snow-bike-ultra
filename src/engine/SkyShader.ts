@@ -95,20 +95,23 @@ export function createPhysicalSky(): SkySystem {
           sky += vec3(0.94, 0.97, 1.0) * starDot * uStars * 2.15;
         }
 
-        // Animated realistic wispy clouds (dim naturally at night so stars shine through!)
-        if (elev > 0.025) {
+        // Animated multi-layer sunlit clouds (bright rims mirror vividly on wet roads & puddles!)
+        if (elev > 0.02) {
           vec2 cUv = dir.xz / (elev + 0.14);
-          vec2 drift = vec2(uTime * 0.012, -uTime * 0.008);
-          float c1 = fbm(cUv * 0.78 + drift);
-          float nightFade = 1.0 - uStars * 0.68;
-          float cloudDensity = smoothstep(0.48, 0.78, c1) * smoothstep(0.025, 0.18, elev) * 0.68 * nightFade;
-          vec3 cloudLit = mix(vec3(0.98, 0.96, 0.92), uSunWarm, 0.45) * (1.0 - uStars * 0.72);
-          vec3 cloudShadow = mix(uMidSky, uZenith, 0.42) * 0.86;
-          sky = mix(sky, mix(cloudShadow, cloudLit, smoothstep(0.35, 0.7, c1)), cloudDensity);
+          vec2 drift = vec2(uTime * 0.011, -uTime * 0.007);
+          float c1 = fbm(cUv * 0.72 + drift);
+          float c2 = fbm(cUv * 1.48 - drift * 0.6 + vec2(3.7, 1.9));
+          float cloudShape = mix(c1, c2, 0.34);
+          float nightFade = 1.0 - uStars * 0.66;
+          float cloudDensity = smoothstep(0.45, 0.76, cloudShape) * smoothstep(0.02, 0.17, elev) * 0.78 * nightFade;
+          vec3 cloudLit = mix(vec3(1.0, 0.99, 0.96), uSunWarm, 0.42) * (1.0 - uStars * 0.72);
+          vec3 cloudShadow = mix(uMidSky, uZenith, 0.48) * 0.78;
+          float silverRim = pow(sunCos, 10.0) * smoothstep(0.42, 0.62, cloudShape) * (1.0 - smoothstep(0.62, 0.85, cloudShape)) * 0.9;
+          sky = mix(sky, mix(cloudShadow, cloudLit, smoothstep(0.32, 0.72, cloudShape)) + uSunWarm * silverRim * nightFade, cloudDensity);
         }
 
         if (elev < 0.0) {
-          sky = mix(uHorizon * 0.86, uBounce, smoothstep(0.0, -0.35, elev));
+          sky = mix(uHorizon * 0.92, uBounce, smoothstep(0.0, -0.35, elev));
         }
 
         gl_FragColor = vec4(sky, 1.0);

@@ -5,7 +5,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     outDir: 'dist',
-    assetsInlineLimit: 4096,
+    assetsInlineLimit: 12000,
     chunkSizeWarningLimit: 1200
   },
   server: {

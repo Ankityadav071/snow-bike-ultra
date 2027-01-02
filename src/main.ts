@@ -263,6 +263,24 @@ async function bootstrap(): Promise<void> {
           audio.unlock();
           audio.setMuted(!audio.muted);
           hud.setMuted(audio.muted);
+          hud.setToggleStates(input?.hapticsEnabled ?? true, !audio.musicMuted, !audio.sfxMuted);
+        },
+        onToggleMusic: () => {
+          audio.unlock();
+          audio.setMusicMuted(!audio.musicMuted);
+          hud.setToggleStates(input?.hapticsEnabled ?? true, !audio.musicMuted, !audio.sfxMuted);
+        },
+        onToggleSfx: () => {
+          audio.unlock();
+          audio.setSfxMuted(!audio.sfxMuted);
+          hud.setToggleStates(input?.hapticsEnabled ?? true, !audio.musicMuted, !audio.sfxMuted);
+        },
+        onToggleHaptics: () => {
+          if (input) {
+            input.hapticsEnabled = !input.hapticsEnabled;
+            if (input.hapticsEnabled) input.vibrate(14);
+            hud.setToggleStates(input.hapticsEnabled, !audio.musicMuted, !audio.sfxMuted);
+          }
         },
         onToggleQuality: () => {
           quality = quality === 'auto' ? 'ultra' : quality === 'ultra' ? 'high' : 'auto';
@@ -416,6 +434,7 @@ async function bootstrap(): Promise<void> {
 
     hud = buildHUD();
     hud.setMuted(audio.muted);
+    hud.setToggleStates(input?.hapticsEnabled ?? true, !audio.musicMuted, !audio.sfxMuted);
     hud.setQuality(quality);
     hud.setSteerMode(steerMode);
     hud.setBest(isEndless ? state.bestDist : state.bestTime, state.bestScore, isEndless);
@@ -726,7 +745,10 @@ async function bootstrap(): Promise<void> {
     particles.snowfall.visible = atm.snowfall > 0.08;
     particles.rainfall.visible = atm.rainfall > 0.08;
     hud.setRainOverlay(atm.rainfall);
-    trail.mesh.visible = world.getSegmentAt(s).id === 'snow';
+    const segBiome = world.getSegmentAt(s).id;
+    const isWetWake = segBiome === 'monsoon' || state.inWater;
+    trail.setStyle(segBiome === 'snow' ? 'snow' : isWetWake ? 'wet' : 'dry');
+    trail.mesh.visible = segBiome === 'snow' || isWetWake;
     hud.setBiome(atm.biome.label, atm.biome.timeLabel);
     hud.setLightning(flash * 0.48);
     if (state.mode === 'title') {
@@ -1590,7 +1612,7 @@ async function bootstrap(): Promise<void> {
           particles.spawn(scratchVec, { x: -state.vx * 0.24, y: 1.1 + Math.random() * 1.5, z: (Math.random() - 0.5) * 1.4 }, '#eef5fc', 0.36);
         }
       }
-      if (curId === 'snow') {
+      if (curId === 'snow' || curId === 'monsoon' || state.inWater) {
         state.trailTick += frameDt;
         if (state.trailTick >= 0.03) { state.trailTick = 0; trail.push(pf, state.x, state.y, false); }
       }

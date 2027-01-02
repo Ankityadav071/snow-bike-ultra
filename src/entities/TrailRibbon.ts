@@ -10,13 +10,17 @@ interface TireSample {
  * Lightweight crisp carved tire rut ribbon matching the snow bike's knobby rear tire.
  * Updates a tight ring buffer to avoid frame stutter on mobile GPUs.
  */
+export type WakeStyle = 'snow' | 'wet' | 'dry';
+
 export class TrailRibbon {
   public readonly mesh: THREE.Mesh;
+  private readonly mat: THREE.MeshBasicMaterial;
   private readonly maxPts = 140;
   private readonly history: (TireSample | null)[] = [];
   private readonly posArr: Float32Array;
   private readonly colArr: Float32Array;
   private readonly geo: THREE.BufferGeometry;
+  private style: WakeStyle = 'snow';
 
   constructor() {
     const segs = this.maxPts - 1;
@@ -26,15 +30,21 @@ export class TrailRibbon {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.posArr, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.colArr, 3));
 
-    const mat = new THREE.MeshBasicMaterial({
+    this.mat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.62,
       depthWrite: false,
       side: THREE.DoubleSide
     });
-    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
+  }
+
+  public setStyle(style: WakeStyle): void {
+    if (this.style === style) return;
+    this.style = style;
+    this.mat.opacity = style === 'wet' ? 0.68 : style === 'snow' ? 0.56 : 0.28;
   }
 
   public reset(): void {
@@ -49,10 +59,10 @@ export class TrailRibbon {
         this.history.push(null);
       }
     } else {
-      const halfW = 0.24;
+      const halfW = this.style === 'wet' ? 0.34 : 0.25;
       this.history.push({
-        left: frame.pos.clone().addScaledVector(frame.right, x - halfW).addScaledVector(frame.up, 0.042),
-        right: frame.pos.clone().addScaledVector(frame.right, x + halfW).addScaledVector(frame.up, 0.042)
+        left: frame.pos.clone().addScaledVector(frame.right, x - halfW).addScaledVector(frame.up, 0.048),
+        right: frame.pos.clone().addScaledVector(frame.right, x + halfW).addScaledVector(frame.up, 0.048)
       });
     }
     if (this.history.length > this.maxPts) this.history.shift();
@@ -67,10 +77,21 @@ export class TrailRibbon {
         ptr += 18;
         continue;
       }
-      const age = 1 - i / len;
-      const r = 0.30 + age * 0.44;
-      const g = 0.44 + age * 0.36;
-      const bl = 0.62 + age * 0.22;
+      const age = i / Math.max(1, len);
+      let r = 0.72, g = 0.85, bl = 0.98;
+      if (this.style === 'wet') {
+        r = 0.48 + age * 0.48;
+        g = 0.78 + age * 0.22;
+        bl = 0.96 + age * 0.04;
+      } else if (this.style === 'snow') {
+        r = 0.34 + (1 - age) * 0.44;
+        g = 0.50 + (1 - age) * 0.36;
+        bl = 0.68 + (1 - age) * 0.22;
+      } else {
+        r = 0.14 + age * 0.08;
+        g = 0.15 + age * 0.08;
+        bl = 0.18 + age * 0.1;
+      }
       this.posArr[ptr + 0] = a.left.x;  this.posArr[ptr + 1] = a.left.y;  this.posArr[ptr + 2] = a.left.z;
       this.posArr[ptr + 3] = a.right.x; this.posArr[ptr + 4] = a.right.y; this.posArr[ptr + 5] = a.right.z;
       this.posArr[ptr + 6] = b.left.x;  this.posArr[ptr + 7] = b.left.y;  this.posArr[ptr + 8] = b.left.z;

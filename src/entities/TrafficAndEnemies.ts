@@ -242,19 +242,127 @@ export function createSpeedBreaker(width = 14.2): THREE.Mesh {
   return mesh;
 }
 
-export function createWetPuddle(): THREE.Mesh {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+let cachedPuddleMat: THREE.MeshPhysicalMaterial | null = null;
+let cachedShadowTex: THREE.CanvasTexture | null = null;
+
+export function getContactShadowTexture(): THREE.CanvasTexture {
+  if (cachedShadowTex) return cachedShadowTex;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const ctx = c.getContext('2d')!;
-  const rg = ctx.createRadialGradient(64, 64, 8, 64, 64, 58);
-  rg.addColorStop(0.0, 'rgba(65, 148, 224, 0.58)');
-  rg.addColorStop(0.65, 'rgba(42, 108, 178, 0.34)');
-  rg.addColorStop(1.0, 'rgba(20, 62, 118, 0.0)');
-  ctx.fillStyle = rg; ctx.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 5.2),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
-  );
+  const rg = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  rg.addColorStop(0.0, 'rgba(6, 10, 18, 0.62)');
+  rg.addColorStop(0.6, 'rgba(6, 10, 18, 0.28)');
+  rg.addColorStop(1.0, 'rgba(6, 10, 18, 0.0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, 64, 64);
+  cachedShadowTex = new THREE.CanvasTexture(c);
+  cachedShadowTex.colorSpace = THREE.SRGBColorSpace;
+  return cachedShadowTex;
+}
+
+export function createWetPuddle(): THREE.Mesh {
+  if (!cachedPuddleMat) {
+    // Organic irregular puddle alpha silhouette
+    const ac = document.createElement('canvas'); ac.width = 128; ac.height = 128;
+    const actx = ac.getContext('2d')!;
+    actx.clearRect(0, 0, 128, 128);
+    const blobs = [
+      [64, 64, 46, 56],
+      [42, 54, 28, 32],
+      [84, 70, 26, 30],
+      [66, 36, 24, 22],
+      [58, 92, 24, 20]
+    ];
+    for (const [cx, cy, rx, ry] of blobs) {
+      actx.save();
+      actx.translate(cx, cy);
+      actx.scale(1, ry / rx);
+      const rg = actx.createRadialGradient(0, 0, rx * 0.25, 0, 0, rx);
+      rg.addColorStop(0.0, 'rgba(255,255,255,0.92)');
+      rg.addColorStop(0.76, 'rgba(255,255,255,0.72)');
+      rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      actx.fillStyle = rg;
+      actx.beginPath(); actx.arc(0, 0, rx, 0, Math.PI * 2); actx.fill();
+      actx.restore();
+    }
+    const alphaTex = new THREE.CanvasTexture(ac);
+
+    // Subtle concentric rain-ripple normal map for wet mirror shimmer
+    const nc = document.createElement('canvas'); nc.width = 128; nc.height = 128;
+    const nctx = nc.getContext('2d')!;
+    const img = nctx.createImageData(128, 128);
+    const rings: [number, number, number][] = [[44, 52, 0.28], [82, 74, 0.22], [60, 88, 0.16]];
+    for (let y = 0; y < 128; y++) {
+      for (let x = 0; x < 128; x++) {
+        let nx = 0, ny = 0;
+        for (const [cx, cy, freq] of rings) {
+          const dx = x - cx, dy = y - cy;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d > 1 && d < 32) {
+            const amp = Math.sin(d * freq * 2.2) * (1 - d / 32) * 0.22;
+            nx += (dx / d) * amp;
+            ny += (dy / d) * amp;
+          }
+        }
+        const idx = (y * 128 + x) * 4;
+        img.data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        img.data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        img.data[idx + 2] = 255;
+        img.data[idx + 3] = 255;
+      }
+    }
+    nctx.putImageData(img, 0, 0);
+    const normTex = new THREE.CanvasTexture(nc);
+    normTex.colorSpace = THREE.NoColorSpace;
+
+    cachedPuddleMat = new THREE.MeshPhysicalMaterial({
+      color: '#1b2c3d',
+      alphaMap: alphaTex,
+      normalMap: normTex,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      transparent: true,
+      opacity: 0.78,
+      roughness: 0.04,
+      metalness: 0.34,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 2.8,
+      depthWrite: false
+    });
+  }
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 5.6), cachedPuddleMat);
   mesh.rotation.x = -Math.PI / 2;
   return mesh;
+}
+
+export function createRubblePile(stoneMat: THREE.Material, scale = 1.0): THREE.Group {
+  const g = new THREE.Group();
+  const sh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 2.2),
+    new THREE.MeshBasicMaterial({ map: getContactShadowTexture(), transparent: true, depthWrite: false })
+  );
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.03;
+  g.add(sh);
+
+  const chunks: [number, number, number, number, number, number][] = [
+    [0.0, 0.22, 0.0, 0.62, 0.44, 0.52],
+    [-0.48, 0.16, 0.24, 0.44, 0.32, 0.38],
+    [0.52, 0.14, -0.18, 0.42, 0.28, 0.36],
+    [-0.22, 0.12, -0.36, 0.34, 0.24, 0.3],
+    [0.24, 0.11, 0.38, 0.32, 0.22, 0.28],
+    [0.02, 0.46, -0.05, 0.36, 0.24, 0.32]
+  ];
+  const baseGeo = new THREE.DodecahedronGeometry(1, 0);
+  for (let i = 0; i < chunks.length; i++) {
+    const [x, y, z, sx, sy, sz] = chunks[i];
+    const m = new THREE.Mesh(baseGeo, stoneMat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.set(i * 0.9, i * 1.4, i * 0.5);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  g.scale.setScalar(scale);
+  return g;
 }

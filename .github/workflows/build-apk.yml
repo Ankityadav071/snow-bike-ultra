@@ -60,22 +60,23 @@ jobs:
           path: dist-android/dilli-to-himalaya-heroes.apk
           retention-days: 90
 
-      - name: Publish GitHub Release v9.0 with APK
+      - name: Publish GitHub Release v10.0 with APK
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v9.0' }}
-          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v9.0' }} (Android APK)"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v10.0' }}
+          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v10.0' }} (Android APK)"
           body: |
-            Signed offline Android APK (`com.dillitohimalaya.heroes` v9.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
+            Signed offline Android APK (`com.dillitohimalaya.heroes` v10.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
 
             **Download:** Tap `dilli-to-himalaya-heroes.apk` below, open it on your Android phone, allow **Install unknown apps**, and install!
 
-            **What's New in v9.0:**
-            - **Clean Real-Game UI/UX (Less AI, More Game!):** Hidden gameplay HUD on Title/Finish, crisp flat 3D-lipped tactile arcade buttons, unified Racing Gold / Slate / Crimson palette!
-            - **Minimal Title Screen:** Clean wallet + mute top bar, bold logo lockup, Act Stepper (`‹ ACT 1 · DELHI ›`), `GARAGE` / `STORY` buttons, giant tactile `PLAY` button!
-            - **Decluttered Gameplay HUD:** Graphics toggle moved inside Pause Menu; crisp micro-labeled action pads (`SLIDE`, `JUMP`, `HIT`, `NITRO`, `ULT`).
-            - **Smooth Sculpted MotoGP Helmet & Rounded Hero Torso:** Clean aerodynamic silhouette from all 360° angles in the 3D Showroom!
+            **What's New in v10.0:**
+            - **Bright Clean Mobile UI/UX:** Open-world `TAP TO PLAY`, bold rounded locally-bundled font (zero CDN!), floating side icon chips (`ACT`, `STORY`, `GARAGE`, `GOALS`).
+            - **3-Card Home Upgrade Dock:** Glossy 3D-rendered upgrade thumbnails (`ENGINE`, `MAGNET`, `NITRO` + `ARMOR` inside Garage) with progress pips & instant upgrade buttons!
+            - **Compact 4-Circle Settings Modal:** Independent toggles for **GFX/Battery**, **Vibrate/Haptics**, **Music**, and **SFX**, plus `STEER: DRAG | LANE`!
+            - **Ultra-Minimal Curved `%` Arc HUD:** Clean top progress arc keeping the highway open during runs.
+            - **Wet PBR Graphics Pass:** Clearcoat Fresnel wet roads & ripple-normal mirror puddles, dramatic sunlit cloud skybox reflections, enclosed curved wet concrete tunnels with warm LED strips & rubble piles, and glossy dual-edge wet/snow wake trails!
             - **Live Web Preview:** https://snow-bike-ultra.vercel.app
           files: dist-android/dilli-to-himalaya-heroes.apk
           make_latest: "true"
