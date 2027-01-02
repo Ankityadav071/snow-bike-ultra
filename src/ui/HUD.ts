@@ -17,7 +17,8 @@ export const BIOME_ICONS: Record<BiomeId, string> = {
   temple: '🛕',
   monsoon: '🌧️',
   mountain: '🏔️',
-  snow: '❄️'
+  snow: '❄️',
+  london: '🕰️'
 };
 
 export interface HUDCallbacks {
@@ -192,7 +193,7 @@ export class HUD {
     const curStars = initialLevel === 7 ? 0 : bestStarsByLevel[initialLevel] || 0;
     const starsStr = initialLevel === 7 ? 'LOOP' : `${'★'.repeat(curStars)}${'☆'.repeat(3 - curStars)}`;
     const nextLvl: LevelId | null = initialLevel < 6 ? ((initialLevel + 1) as LevelId) : null;
-    const finishTitle = initialLevel === 6 ? 'MEERA RESCUED' : initialLevel === 7 ? 'RUN OVER' : `ACT ${initialLevel} CLEAR`;
+    const finishTitle = initialLevel === 6 ? 'MEERA RESCUED' : initialLevel === 7 ? 'RUN OVER' : initialLevel === 8 ? 'ROOFTOP LEGEND' : `ACT ${initialLevel} CLEAR`;
 
     root.innerHTML = `
       <div class="speed-lines" id="ui-speed-lines"></div>
@@ -513,14 +514,14 @@ export class HUD {
     this.btnMusic.addEventListener('click', (e) => { e.stopPropagation(); cb.onToggleMusic(); });
     this.btnSfx.addEventListener('click', (e) => { e.stopPropagation(); cb.onToggleSfx(); });
 
-    // Compact Act Stepper (Acts 1..6 + Endless 7)
+    // Compact Act Stepper (Acts 1..6 + Endless 7 + London Bonus 8)
     root.querySelector('#btn-lvl-prev')!.addEventListener('click', (e) => {
       e.stopPropagation();
-      cb.onSelectLevel((initialLevel <= 1 ? 7 : initialLevel - 1) as LevelId);
+      cb.onSelectLevel((initialLevel <= 1 ? 8 : initialLevel - 1) as LevelId);
     });
     root.querySelector('#btn-lvl-next')!.addEventListener('click', (e) => {
       e.stopPropagation();
-      cb.onSelectLevel((initialLevel >= 7 ? 1 : initialLevel + 1) as LevelId);
+      cb.onSelectLevel((initialLevel >= 8 ? 1 : initialLevel + 1) as LevelId);
     });
 
     root.querySelector('#btn-horn')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onHorn(); });

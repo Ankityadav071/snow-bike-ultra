@@ -39,7 +39,7 @@ const BEST_SCORE_KEY = (id: LevelId, endless: boolean) =>
   endless ? 'dilli_himalaya_endless_best_score_v1' : `dilli_himalaya_best_score_v7_l${id}`;
 
 function parseLevelId(raw: number): LevelId {
-  if (raw >= 1 && raw <= 7 && Number.isFinite(raw)) return Math.floor(raw) as LevelId;
+  if (raw >= 1 && raw <= 8 && Number.isFinite(raw)) return Math.floor(raw) as LevelId;
   return 1;
 }
 
@@ -78,7 +78,8 @@ async function bootstrap(): Promise<void> {
     4: parseInt(localStorage.getItem(STARS_KEY(4)) || '0', 10) || 0,
     5: parseInt(localStorage.getItem(STARS_KEY(5)) || '0', 10) || 0,
     6: parseInt(localStorage.getItem(STARS_KEY(6)) || '0', 10) || 0,
-    7: 0
+    7: 0,
+    8: parseInt(localStorage.getItem(STARS_KEY(8)) || '0', 10) || 0
   };
 
   const progression = new Progression();
@@ -746,7 +747,7 @@ async function bootstrap(): Promise<void> {
     particles.rainfall.visible = atm.rainfall > 0.08;
     hud.setRainOverlay(atm.rainfall);
     const segBiome = world.getSegmentAt(s).id;
-    const isWetWake = segBiome === 'monsoon' || state.inWater;
+    const isWetWake = segBiome === 'monsoon' || segBiome === 'london' || state.inWater;
     trail.setStyle(segBiome === 'snow' ? 'snow' : isWetWake ? 'wet' : 'dry');
     trail.mesh.visible = segBiome === 'snow' || isWetWake;
     hud.setBiome(atm.biome.label, atm.biome.timeLabel);
@@ -1356,6 +1357,22 @@ async function bootstrap(): Promise<void> {
 
           if (ds > obs.halfL + 0.65 || dx > obs.halfW + BIKE_HALF_WIDTH) continue;
 
+          // Shatterable frosted London rooftop windows: crash straight through for glass-shard burst & bonus!
+          if (obs.type === 'window') {
+            obs.smashed = true;
+            if (obs.mesh) obs.mesh.visible = false;
+            state.shakeTimer = 0.16;
+            const wf = world.spline.getFrameInto(obs.s, scratchAhead);
+            scratchVec.copy(wf.pos).addScaledVector(wf.right, obs.x).addScaledVector(wf.up, 1.8);
+            particles.burst(scratchVec, 24, '#bcecff', 11.5, 4.5, 0.58);
+            particles.burst(scratchVec, 14, '#ffffff', 9.0, 5.5, 0.48);
+            audio.shieldBreak();
+            input.vibrate([18, 12, 22]);
+            addScore(180); addNitro(12); addSuper(9);
+            hud.showToast('SHATTER! +180', 'bonus', 0.85);
+            continue;
+          }
+
           // Slide-under hazards: Overhead Laser Gate & Hovering Syndicate Drone!
           if (obs.type === 'overhead' || obs.type === 'drone') {
             if (isSliding && state.y < 0.55) {
@@ -1601,9 +1618,9 @@ async function bootstrap(): Promise<void> {
 
     if (state.mode === 'playing' && !state.paused) {
       const curId = world.getSegmentAt(state.s).id;
-      if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || curId === 'snow' || curId === 'monsoon' || state.slideTimer > 0)) {
+      if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || curId === 'snow' || curId === 'monsoon' || curId === 'london' || state.slideTimer > 0)) {
         scratchVec.copy(pf.pos).addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.3).addScaledVector(pf.fwd, -0.95).addScaledVector(pf.up, 0.18);
-        if (state.inWater || curId === 'monsoon') {
+        if (state.inWater || curId === 'monsoon' || curId === 'london') {
           particles.spawn(scratchVec, { x: (Math.random() - 0.5) * 4.4, y: 2.6 + Math.random() * 3.2, z: (Math.random() - 0.5) * 2.8 }, '#a8e0ff', 0.42);
         } else if (boosting) {
           particles.spawn(scratchVec, { x: (Math.random() - 0.5) * 2.6, y: 1.4 + Math.random() * 2.0, z: (Math.random() - 0.5) * 2.0 }, state.nitroActive > 0 ? '#7cf5ff' : '#f5c84b', 0.3);
@@ -1613,7 +1630,7 @@ async function bootstrap(): Promise<void> {
           particles.spawn(scratchVec, { x: -state.vx * 0.24, y: 1.1 + Math.random() * 1.5, z: (Math.random() - 0.5) * 1.4 }, '#eef5fc', 0.36);
         }
       }
-      if (curId === 'snow' || curId === 'monsoon' || state.inWater) {
+      if (curId === 'snow' || curId === 'monsoon' || curId === 'london' || state.inWater) {
         state.trailTick += frameDt;
         if (state.trailTick >= 0.03) { state.trailTick = 0; trail.push(pf, state.x, state.y, false); }
       }

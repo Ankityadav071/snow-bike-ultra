@@ -6,9 +6,10 @@ export type BiomeId =
   | 'temple'
   | 'monsoon'
   | 'mountain'
-  | 'snow';
+  | 'snow'
+  | 'london';
 
-export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export interface LevelMeta {
   id: LevelId;
@@ -161,5 +162,24 @@ export const LEVEL_METAS: LevelMeta[] = [
     ],
     introLine: 'Endless Mode: Survive, collect coins & chase your record KM!',
     bossLine: ''
+  },
+  {
+    id: 8,
+    shortLabel: 'LONDON',
+    title: 'LONDON<br/>ROOFTOPS',
+    badge: 'Bonus Act · Wet Slate Run',
+    subtitle: 'Rainy Rooftops → Clocktower Skyline',
+    trackLength: 1850,
+    biomes: ['london'],
+    actTag: 'BONUS ACT',
+    bossName: 'SMOKE BARON',
+    bossAccent: '#38bdf8',
+    storyBeats: [
+      'Wet slate roofs over misty London!',
+      'Leap chevron ramps & shatter frosted windows!',
+      'Outrun Smoke Baron under the clocktower!'
+    ],
+    introLine: 'DISPATCH: "Wet rooftops ahead — smash frosted glass & watch the tunnels!"',
+    bossLine: 'SMOKE BARON: "Fog aur baarish mein koi nahi bach sakta!"'
   }
 ];

@@ -92,6 +92,12 @@ export const BIOME_PALETTES: Record<BiomeId, BiomePalette> = {
     fogColor: '#122238', fogDensity: 0.0025, sunColor: '#a6c6f2', sunIntensity: 1.1,
     hemiSky: '#284266', hemiGround: '#192a40', hemiIntensity: 0.56, exposure: 1.16,
     headlight: 1.0, snowfall: 1.0, rainfall: 0.0, petals: 0.0
+  },
+  london: {
+    id: 'london', label: 'LONDON ROOFS', timeLabel: 'RAIN', skyProgress: 0.72,
+    fogColor: '#6f8194', fogDensity: 0.0028, sunColor: '#d7e3f0', sunIntensity: 1.55,
+    hemiSky: '#8fa4ba', hemiGround: '#2e3540', hemiIntensity: 0.76, exposure: 1.08,
+    headlight: 0.52, snowfall: 0.0, rainfall: 0.48, petals: 0.0
   }
 };
 
@@ -141,6 +147,7 @@ export interface JourneyObstacle {
     | 'rock'
     | 'wall'
     | 'overhead'
+    | 'window'
     | 'bomb'
     | 'speedbump'
     | 'puddle';
@@ -1405,6 +1412,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   const matCoastalRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.coastalRoadAlbedo, true), normalMap: prepTex(textures.coastalRoadNormal, false), normalScale: new THREE.Vector2(0.14, 0.14), roughnessMap: roadRough, roughness: 0.76, metalness: 0.08, clearcoat: 0.44, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.28, envMapIntensity: 1.05 });
   const matMonsoonRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.monsoonRoadAlbedo, true), color: '#9eb0c4', normalMap: prepTex(textures.monsoonRoadNormal, false), normalScale: new THREE.Vector2(0.18, 0.18), roughnessMap: roadRough, roughness: 0.36, metalness: 0.2, clearcoat: 0.85, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.14, envMapIntensity: 1.5 });
   const matSnowRoad = createSnowMaterial({ albedo: prepTex(textures.snowAlbedo, true, 2, 1, false), normal: prepTex(textures.snowNormal, false, 2, 1, false), rough: prepTex(textures.snowRough, false, 2, 1, false), sunDir, tint: '#e8f1fa', normalScale: 0.68, sparkleStrength: 1.25 });
+  const matLondonRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.roofSlateAlbedo, true, 3, 2, false), color: '#525e6d', normalMap: prepTex(textures.roofSlateNormal, false, 3, 2, false), normalScale: new THREE.Vector2(0.18, 0.18), roughnessMap: roadRough, roughness: 0.56, metalness: 0.12, clearcoat: 0.42, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.34, envMapIntensity: 0.72 });
 
   // Shared props/terrain materials
   const matSidewalk = new THREE.MeshStandardMaterial({ color: '#9c958b', roughness: 0.9, metalness: 0.03 });
@@ -2122,6 +2130,115 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       if (barnS + 125 < trackLength - 40) addHay(barnS + 125, 2.2);
       if (trackLength - 76 > barnS + 40) addBarricade(trackLength - 76, 0, 3.4);
     }
+
+    if (id === 'london') {
+      const road = new THREE.Mesh(buildRoadStrip(spline, start, end, hw, 4, 18), matLondonRoad);
+      road.receiveShadow = true; group.add(road);
+      const matBrickRoof = new THREE.MeshStandardMaterial({ map: textures.delhiFacadeTerracotta, normalMap: textures.delhiFacadeNormal, normalScale: new THREE.Vector2(0.65, 0.65), color: '#8f4d3b', roughness: 0.86 });
+      const matSlateTrim = new THREE.MeshStandardMaterial({ color: '#2b323d', roughness: 0.56, metalness: 0.24 });
+      const matPot = new THREE.MeshStandardMaterial({ color: '#a84d32', roughness: 0.78 });
+      const matClockGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.05, 1.2) });
+      const matFrostedGlass = new THREE.MeshPhysicalMaterial({ color: '#bce8ff', emissive: '#226688', emissiveIntensity: 0.35, roughness: 0.14, metalness: 0.18, transparent: true, opacity: 0.76, clearcoat: 1.0, side: THREE.DoubleSide });
+
+      const addGlassWindow = (s: number, x: number) => {
+        const wg = new THREE.Group();
+        // Dark brick & stone window arch frame standing upright across the rooftop lane
+        [-1.9, 1.9].forEach((px) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.4, 0.62), matBrickRoof);
+          post.position.set(px, 2.2, 0); post.castShadow = true; wg.add(post);
+        });
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.5, 0.72), matSlateTrim);
+        lintel.position.set(0, 4.45, 0); wg.add(lintel);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.36, 0.7), matSlateTrim);
+        sill.position.set(0, 0.18, 0); wg.add(sill);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(3.45, 3.85, 0.14), matFrostedGlass);
+        pane.position.set(0, 2.25, 0); wg.add(pane);
+        // Cross window mullions
+        const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.85, 0.2), matSlateTrim);
+        mullV.position.set(0, 2.25, 0); wg.add(mullV);
+        const mullH = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.12, 0.2), matSlateTrim);
+        mullH.position.set(0, 2.25, 0); wg.add(mullH);
+        spline.place(wg, s, x, 0); group.add(wg);
+        obstacles.push({ s, x, halfW: 1.75, halfL: 0.45, clearH: 4.3, type: 'window', hp: 1, maxHp: 1, mesh: wg });
+      };
+
+      // Wet slate rooftop parapet curbs & side dropoff brick terraces
+      group.add(new THREE.Mesh(buildTerrainFlanks(spline, Math.max(0, start - 2), end + 2, hw, 42, 6, (_s, frac) => (frac < 0.08 ? 0.55 : -1.2 - frac * 9.0)), matSlateTrim));
+      for (let s = start + 14; s < end - 12; s += 18) {
+        for (const side of [-1, 1]) {
+          // Low stone rooftop parapet
+          const parapet = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 16.5), matSlateTrim);
+          spline.place(parapet, s, side * (hw + 0.35), 0.34); group.add(parapet);
+          // Brick Victorian chimney stacks with terracotta pots
+          if (Math.floor(s / 18) % 2 === 0 || side > 0) {
+            const ch = new THREE.Group();
+            const stackH = 4.2 + ((s * 3) % 4) * 0.9;
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, stackH, 4.4), matBrickRoof);
+            body.position.y = stackH * 0.5; body.castShadow = true; body.receiveShadow = true; ch.add(body);
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.38, 4.7), matSlateTrim);
+            cap.position.y = stackH + 0.18; ch.add(cap);
+            [-1.3, 0, 1.3].forEach((pz) => {
+              const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 10), matPot);
+              pot.position.set(0, stackH + 0.78, pz); ch.add(pot);
+            });
+            spline.place(ch, s, side * (hw + 3.8), -0.3); group.add(ch);
+          }
+          // Glowing distant Victorian apartment blocks flanking the rooftops
+          if (Math.floor(s / 18) % 2 === 1) {
+            const bh = 16 + ((s * 7) % 10);
+            const blk = new THREE.Mesh(new THREE.BoxGeometry(11, bh, 14), matBrickRoof);
+            spline.place(blk, s, side * (hw + 14.5), bh * 0.32 - 6); group.add(blk);
+          }
+        }
+      }
+
+      // Iconic distant glowing Clocktower skyline landmarks
+      const placeClockTower = (sPos: number, xOffset: number, scale: number) => {
+        const ct = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(9, 44, 9), matBrickRoof);
+        shaft.position.y = 22; ct.add(shaft);
+        const dialBand = new THREE.Mesh(new THREE.BoxGeometry(10.2, 8.5, 10.2), matSlateTrim);
+        dialBand.position.y = 46; ct.add(dialBand);
+        // 4 glowing clock dials
+        const dGeo = new THREE.CircleGeometry(3.1, 20);
+        [[0, 46, 5.15, 0], [0, 46, -5.15, Math.PI], [5.15, 46, 0, Math.PI / 2], [-5.15, 46, 0, -Math.PI / 2]].forEach(([dx, dy, dz, ry]) => {
+          const dial = new THREE.Mesh(dGeo, matClockGlow);
+          dial.position.set(dx, dy, dz); dial.rotation.y = ry; ct.add(dial);
+        });
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(5.6, 20, 4), matSlateTrim);
+        spire.position.y = 60.2; spire.rotation.y = Math.PI / 4; ct.add(spire);
+        ct.scale.setScalar(scale);
+        spline.place(ct, sPos, xOffset, -4); group.add(ct);
+      };
+      placeClockTower(start + 175, -24, 1.15);
+      placeClockTower(start + 260, 32, 0.92);
+      placeClockTower(end - 180, -34, 1.08);
+      if (len > 900) placeClockTower(start + Math.round(len * 0.56), 34, 1.0);
+
+      // Wet concrete tunnel pipes & glossy dark puddles + shatterable frosted windows + chevron boost ramps!
+      addPuddle(start + 34, -2.4);
+      addPuddle(start + 74, 2.2);
+      addBottleLine(start + 30, 5, 6.5, 0);
+      addRamp(start + 92, 0, 16.0, 'ROOFTOP AIR!');
+      addGlassWindow(start + 124, 0);
+      addBottleArc(start + 114, 0, 22, 3.4, 5);
+      addWetTunnel(start + 210, 36);
+      addPuddle(start + 262, -2.0);
+      addRamp(start + 305, -2.0, 16.2, 'SHATTER!');
+      addGlassWindow(start + 338, -2.0);
+      addRock(start + 410, 2.4, 1.05);
+      addBottleLine(start + 392, 5, 6.5, -2.2);
+      for (let s = start + 480; s < safeEnd - 120; s += 260) {
+        addWetTunnel(s + 50, 34);
+        addPuddle(s + 104, s % 520 < 260 ? -2.2 : 2.2);
+        addRamp(s + 148, 0, 16.4, 'GLASS CRASH!');
+        addGlassWindow(s + 182, 0);
+        addBottleArc(s + 172, 0, 22, 3.6, 5);
+        addBarricade(s + 226, s % 520 < 260 ? 2.4 : -2.4);
+      }
+      addPuddle(safeEnd - 80, 0);
+      addGlassWindow(safeEnd - 44, 0);
+    }
     void safeStart;
 
     // Guaranteed power-up (magnet/shield/2x surge), scooter, Dhaba, Prayer Flags & Coin/Enemy variety!
@@ -2380,7 +2497,9 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   if (neemPlacements.length > 0) group.add(buildInstancedNeemForest(neemPlacements, matBark, matNeemLeaf));
   if (palmPlacements.length > 0) group.add(buildInstancedPalmForest(palmPlacements, matBark, matPalmFrond));
   if (sprucePlacements.length > 0) group.add(factory.buildInstancedSpruceForest(sprucePlacements));
-  group.add(buildDistantPeaks(spline, totalLength, (s) => getSegmentAt(s).id, matPeakRock, matPeakSnow));
+  if (levelId !== 8) {
+    group.add(buildDistantPeaks(spline, totalLength, (s) => getSegmentAt(s).id, matPeakRock, matPeakSnow));
+  }
   group.add(buildFestoonLights(spline, festoonList, hw, matLampGlow, matDark));
   if (prayerFlagList.length > 0) group.add(buildPrayerFlags(spline, prayerFlagList, hw, matDark));
 
