@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SDK_DIR="/opt/android-sdk"
+SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"
 ANDROID_JAR="${SDK_DIR}/platforms/android-35/android.jar"
 BT_DIR="${SDK_DIR}/build-tools/35.0.0"
 
