@@ -17,6 +17,7 @@ import { Progression, type MissionKind } from './engine/Progression';
 import { PlayerRig, type BikeLiveryId } from './entities/Player';
 import { getHeroDef, getVehicleDef, type HeroId, type VehicleId } from './entities/Roster';
 import { TrailRibbon } from './entities/TrailRibbon';
+import { createGarageStage } from './entities/GarageStage';
 import { HUD } from './ui/HUD';
 
 const BIKE_HALF_WIDTH = 0.48;
@@ -125,6 +126,9 @@ async function bootstrap(): Promise<void> {
   const textures = await loadAllTextures(pipeline.renderer);
   let world = buildWorldForLevel(levelId, textures, sky.sunDirection);
   scene.add(world.group);
+
+  const garageStage = createGarageStage();
+  scene.add(garageStage.group);
 
   // Zero-GC scratch objects for smooth mobile frame times
   const scratchFrame = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), bank: 0 };
@@ -914,7 +918,7 @@ async function bootstrap(): Promise<void> {
       isNewBest = true;
     }
 
-    const totalPickups = state.coins + state.bottles;
+    const totalPickups = state.coins;
     if (isEndless) {
       if (state.totalDistance > state.bestDist) {
         state.bestDist = state.totalDistance;
@@ -1196,7 +1200,7 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      // 3-Tier Pickups: Gold Coin (₹1), Bottle (₹5), Diamond (₹25) + 2× Fever
+      // Coins-only economy: Gold Coin (₹1) & Bonus Diamond (₹25) + 2× Coin Fever
       const magnetActive = state.magnetTimer > 0;
       if (magnetActive) {
         const bf = world.spline.getFrameInto(state.s, scratchFrame);
@@ -1225,32 +1229,27 @@ async function bootstrap(): Promise<void> {
         state.bottleComboTimer = progression.getComboGrace(vDef.stats.armor) + 1.0;
 
         if (b.kind === 'diamond') {
-          state.coins += 1;
+          state.coins += 5;
           audio.diamond();
           addNitro(16); addScore(b.scoreVal); addSuper(9);
           hud.showToast(`DIAMOND! +₹${val}`, 'bonus', 0.95);
           particles.burst(b.basePos, 14, '#5ae8ff', 6.5, 4.0, 0.45);
-        } else if (b.kind === 'bottle') {
-          state.bottles += 1;
-          audio.bottle(state.bottleCombo);
-          addNitro(9); addScore(b.scoreVal); addSuper(4);
-          particles.burst(b.basePos, 8, '#62f09a', 5.2, 3.0, 0.36);
         } else {
           state.coins += 1;
           audio.coin(state.bottleCombo);
-          addNitro(4); addScore(b.scoreVal); addSuper(2.0);
+          addNitro(4); addScore(b.scoreVal); addSuper(2.2);
           particles.burst(b.basePos, 5, '#ffd942', 4.0, 2.5, 0.25);
         }
 
         input.vibrate(b.kind === 'diamond' ? 16 : 8);
-        hud.setPickups(state.coins, state.bottles);
+        hud.setCoins(state.coins);
         recordMission('coins', b.value);
 
         if (state.feverTimer <= 0) {
           state.feverStreak += 1;
           if (state.feverStreak >= 25) activateFever();
         }
-        if (world.boss?.active && !world.boss.defeated && b.kind !== 'coin') damageBoss(5);
+        if (world.boss?.active && !world.boss.defeated && b.kind === 'diamond') damageBoss(6);
       }
 
       // Boost Ramps
@@ -1518,20 +1517,57 @@ async function bootstrap(): Promise<void> {
       }
     }
 
+    // Dedicated 3D Showroom Garage Stage vs Live Highway World
+    garageStage.group.visible = garageOpen;
+    world.group.visible = !garageOpen;
+    sky.mesh.visible = !garageOpen;
+    particles.points.visible = !garageOpen;
+    player.shadowBlob.visible = !garageOpen;
+
+    if (garageOpen) {
+      if (!garageDragActive) garageYaw += rawDt * 0.55;
+      garageStage.update(elapsed);
+      scene.background = new THREE.Color('#060a14');
+      (scene.fog as THREE.FogExp2).density = 0.015;
+      (scene.fog as THREE.FogExp2).color.set('#081020');
+      pipeline.sunLight.intensity = 1.6;
+      pipeline.hemiLight.intensity = 0.45;
+      pipeline.renderer.toneMappingExposure = 1.18;
+      particles.snowfall.visible = false;
+      particles.rainfall.visible = false;
+      trail.mesh.visible = false;
+
+      // Stand hero + vehicle majestically on the glowing LED turntable pedestal!
+      player.root.position.set(0, 0.23, 0);
+      player.root.rotation.set(0, -garageYaw, 0);
+      player.setHeadlightStrength(0.9);
+      player.updatePose(frameDt, 0, 0, 0, 0, 0, true, elapsed, false, 0, false);
+
+      // Frame hero + vehicle + full LED turntable with generous headroom above the drawer
+      camera.position.set(0, 2.25, 6.25);
+      camera.lookAt(0, 0.35, 0);
+      if (Math.abs(camera.fov - 46) > 0.1) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 46, 1 - Math.exp(-8 * rawDt));
+        camera.updateProjectionMatrix();
+      }
+      hud.tickToast(rawDt);
+      pipeline.render(0, 0, 0);
+      return;
+    }
+
+    scene.background = null;
     applyAtmosphere(state.s);
     hud.tickToast(rawDt);
 
     // CRITICAL v6 invariant: always getFrameInto before world.spline.place!
     const pf = world.spline.getFrameInto(state.s, scratchFrame);
     world.spline.place(player.root, state.s, state.x, state.y);
-    if (!garageOpen && !state.paused) {
+    if (!state.paused) {
       world.update(elapsed, frameDt, pf.pos, pf.fwd, state.s);
     }
 
     const boosting = state.boostTimer > 0 || state.nitroActive > 0;
-    if (garageOpen) {
-      player.updatePose(frameDt, 0, 0, 0, 0, 0, true, elapsed, false, 0, false);
-    } else if (state.mode !== 'crashed' && state.mode !== 'finished') {
+    if (state.mode !== 'crashed' && state.mode !== 'finished') {
       player.updatePose(
         frameDt, state.steerTilt, state.vy, state.speed, state.squash,
         state.invulnTimer, state.mode === 'title', elapsed, boosting, state.y, state.slideTimer > 0
@@ -1540,7 +1576,7 @@ async function bootstrap(): Promise<void> {
     player.setShieldVisible(state.shieldActive, elapsed);
     player.setMagnetVisible(state.magnetTimer > 0, elapsed);
 
-    if (state.mode === 'playing' && !garageOpen && !state.paused) {
+    if (state.mode === 'playing' && !state.paused) {
       const curId = world.getSegmentAt(state.s).id;
       if (state.y < 0.14 && (Math.abs(state.vx) > 2.2 || state.inWater || boosting || curId === 'snow' || curId === 'monsoon' || state.slideTimer > 0)) {
         scratchVec.copy(pf.pos).addScaledVector(pf.right, state.x + (Math.random() - 0.5) * 0.3).addScaledVector(pf.fwd, -0.95).addScaledVector(pf.up, 0.18);
@@ -1578,49 +1614,32 @@ async function bootstrap(): Promise<void> {
     pipeline.sunLight.position.set(snapX, snapY, snapZ).addScaledVector(sky.sunDirection, 64);
     pipeline.sunLight.target.updateMatrixWorld();
 
-    if (garageOpen) {
-      if (!garageDragActive) garageYaw += rawDt * 0.52;
-      const ox = Math.sin(garageYaw) * 4.8;
-      const oz = Math.cos(garageYaw) * 4.8;
-      scratchTargetPos.copy(pf.pos).addScaledVector(pf.right, state.x + ox).addScaledVector(pf.fwd, oz).addScaledVector(pf.up, 2.05);
-      // Shift look target down so the 3D Hero+Vehicle floats cleanly in the upper 48% above the bottom drawer!
-      scratchTargetLook.copy(pf.pos).addScaledVector(pf.right, state.x).addScaledVector(pf.up, 0.1);
-      camPos.lerp(scratchTargetPos, 1 - Math.exp(-9 * rawDt));
-      camLook.lerp(scratchTargetLook, 1 - Math.exp(-9 * rawDt));
-      camera.position.copy(camPos);
-      camera.lookAt(camLook);
-      if (Math.abs(camera.fov - 50) > 0.1) {
-        camera.fov = THREE.MathUtils.lerp(camera.fov, 50, 1 - Math.exp(-6 * rawDt));
-        camera.updateProjectionMatrix();
-      }
-    } else {
-      const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - BASE_CRUISE_SPEED) * 0.06;
-      const camHeight = state.mode === 'title' ? 2.75 : 3.35 + state.y * 0.34 - (state.slideTimer > 0 ? 0.38 : 0);
-      const lookAhead = state.mode === 'title' ? 26 : 21 + state.speed * 0.16;
-      const lookS = isEndless ? state.s + lookAhead : Math.min(world.totalLength, state.s + lookAhead);
-      const fAhead = world.spline.getFrameInto(lookS, scratchAhead);
+    const backDist = state.mode === 'title' ? 5.9 : 6.7 + Math.max(0, state.speed - BASE_CRUISE_SPEED) * 0.06;
+    const camHeight = state.mode === 'title' ? 2.75 : 3.35 + state.y * 0.34 - (state.slideTimer > 0 ? 0.38 : 0);
+    const lookAhead = state.mode === 'title' ? 26 : 21 + state.speed * 0.16;
+    const lookS = isEndless ? state.s + lookAhead : Math.min(world.totalLength, state.s + lookAhead);
+    const fAhead = world.spline.getFrameInto(lookS, scratchAhead);
 
-      scratchTargetPos.copy(pf.pos).addScaledVector(pf.fwd, -backDist).addScaledVector(pf.right, state.x * 0.8).addScaledVector(pf.up, camHeight);
-      scratchTargetLook.copy(fAhead.pos).addScaledVector(fAhead.right, state.x * 0.52).addScaledVector(fAhead.up, 1.5 + state.y * 0.24 - (state.slideTimer > 0 ? 0.28 : 0));
-      if (!camInit) { camPos.copy(scratchTargetPos); camLook.copy(scratchTargetLook); camInit = true; }
-      else { camPos.lerp(scratchTargetPos, 1 - Math.exp(-10.5 * rawDt)); camLook.lerp(scratchTargetLook, 1 - Math.exp(-12.5 * rawDt)); }
+    scratchTargetPos.copy(pf.pos).addScaledVector(pf.fwd, -backDist).addScaledVector(pf.right, state.x * 0.8).addScaledVector(pf.up, camHeight);
+    scratchTargetLook.copy(fAhead.pos).addScaledVector(fAhead.right, state.x * 0.52).addScaledVector(fAhead.up, 1.5 + state.y * 0.24 - (state.slideTimer > 0 ? 0.28 : 0));
+    if (!camInit) { camPos.copy(scratchTargetPos); camLook.copy(scratchTargetLook); camInit = true; }
+    else { camPos.lerp(scratchTargetPos, 1 - Math.exp(-10.5 * rawDt)); camLook.lerp(scratchTargetLook, 1 - Math.exp(-12.5 * rawDt)); }
 
-      const shake = state.shakeTimer > 0 ? state.shakeTimer * 0.75 : 0;
-      if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - rawDt);
-      camera.position.copy(camPos);
-      if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; }
-      camera.lookAt(camLook);
+    const shake = state.shakeTimer > 0 ? state.shakeTimer * 0.75 : 0;
+    if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - rawDt);
+    camera.position.copy(camPos);
+    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; }
+    camera.lookAt(camLook);
 
-      state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, -state.steerTilt * 0.055 + pf.bank * 0.3, 1 - Math.exp(-9 * rawDt));
-      camera.rotateZ(state.smoothRoll);
+    state.smoothRoll = THREE.MathUtils.lerp(state.smoothRoll, -state.steerTilt * 0.055 + pf.bank * 0.3, 1 - Math.exp(-9 * rawDt));
+    camera.rotateZ(state.smoothRoll);
 
-      const targetFov = state.mode === 'playing'
-        ? 60 + Math.max(0, (state.speed - BASE_CRUISE_SPEED) * 0.62) + (state.nitroActive > 0 ? 6.5 : boosting ? 3.5 : 0)
-        : 57;
-      if (Math.abs(camera.fov - targetFov) > 0.04) {
-        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * rawDt));
-        camera.updateProjectionMatrix();
-      }
+    const targetFov = state.mode === 'playing'
+      ? 60 + Math.max(0, (state.speed - BASE_CRUISE_SPEED) * 0.62) + (state.nitroActive > 0 ? 6.5 : boosting ? 3.5 : 0)
+      : 57;
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * rawDt));
+      camera.updateProjectionMatrix();
     }
 
     sky.update(elapsed, camera.position);

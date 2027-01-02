@@ -60,20 +60,24 @@ jobs:
           path: dist-android/dilli-to-himalaya-heroes.apk
           retention-days: 90
 
-      - name: Publish GitHub Release v7.0 with APK
+      - name: Publish GitHub Release v8.0 with APK
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v7.0' }}
-          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v7.0' }} (Android APK)"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v8.0' }}
+          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v8.0' }} (Android APK)"
           body: |
-            Signed offline Android APK (`com.dillitohimalaya.heroes`, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
+            Signed offline Android APK (`com.dillitohimalaya.heroes` v8.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
 
-            **Download:** Tap `dilli-to-himalaya-heroes.apk` below, open it on your Android phone, allow **Install unknown apps**, and enjoy!
+            **Download:** Tap `dilli-to-himalaya-heroes.apk` below, open it on your Android phone, allow **Install unknown apps**, and install!
 
-            - **Live Web Version:** https://snow-bike-ultra.vercel.app
-            - **6 Story Acts + Endless Bharat (8 biomes, 4,000m loop)**
-            - **3D Garage:** 6 vehicles (`Agni Bike`, `Desi Cycle`, `Steel Dustbin`, `Turbo Thali`, `Gully Muscle`, `Chakra Disk`) × 5 original heroes (`Kabir`, `Vajra Core`, `Jaal Acrobat`, `Kavach Captain`, `Toofan Lord`)
-            - **3-tier pickups + 2× Coin Fever, 3-lane traffic, speed breakers/puddles, 3-hit Combo Strike + Super Ultimate, Riot Bruisers & Drones**
+            **What's New in v8.0:**
+            - **Dedicated 3D Showroom Garage:** Dark studio bay, rotating LED turntable plinth, hex-grid floor, volumetric overhead spotlight, curved studio wall w/ light ribs & 3-point lighting!
+            - **Sculpted Articulated Heroes:** Angular racing/superhero helmets with glossy visors, rear aero fins, armored chest/spine plates, pauldrons, elbow/knee pads & riding boots!
+            - **Upgraded MotoGP Agni R1 Bike & Wedge Supercar:** Twin-eye LED cowl, DRL eyebrows, aero winglets, mirrors, mono-shock spring, radial calipers & widebody Gully Muscle!
+            - **Upgraded Highways:** Dual yellow shoulder lines, glowing amber cat's-eye road reflectors, red/white speed kerbs, galvanized steel guardrails & painted chevron arrows!
+            - **Coins Only (Zero Bottles!):** Clean Gold Coin (`₹1`) & Diamond (`₹25`) economy with `2× COIN FEVER`!
+            - **Bold Kinetic Racing UI/UX:** Skewed metallic HUD badges, custom inline SVG combat icons & circular SVG Super progress ring!
+            - **Live Web Preview:** https://snow-bike-ultra.vercel.app
           files: dist-android/dilli-to-himalaya-heroes.apk
           make_latest: "true"

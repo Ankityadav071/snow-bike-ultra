@@ -99,91 +99,145 @@ export class PlayerRig {
       return wg;
     };
 
-    // High-detail Agni Sport Bike
-    this.rearWheel.add(buildWheel(this.rearRadius, 0.3, true));
-    this.rearWheel.position.set(0, this.rearRadius, 0.86);
+    // === v8 High-Detail MotoGP Streetfighter "Agni R1" Superbike ===
+    const matCaliper = new THREE.MeshPhysicalMaterial({ color: '#e02424', roughness: 0.24, metalness: 0.55, clearcoat: 0.9 });
+    const matDrl = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.9, 3.2) });
+
+    this.rearWheel.add(buildWheel(this.rearRadius, 0.32, true));
+    const rCal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.12), matCaliper);
+    rCal.position.set(0.14, 0.18, 0.08); this.rearWheel.add(rCal);
+    this.rearWheel.position.set(0, this.rearRadius, 0.88);
     this.bikeBody.add(this.rearWheel);
-    [-0.19, 0.19].forEach((sx) => {
+
+    // Sculpted aluminum truss swingarm + rear hugger + glowing red mono-shock coil
+    [-0.2, 0.2].forEach((sx) => {
       const armCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sx, 0.56, 0.06), new THREE.Vector3(sx * 1.05, 0.50, 0.48), new THREE.Vector3(sx, this.rearRadius, 0.86)
+        new THREE.Vector3(sx, 0.56, 0.06), new THREE.Vector3(sx * 1.04, 0.52, 0.5), new THREE.Vector3(sx, this.rearRadius, 0.88)
       ]);
-      const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, 0.042, 8, false), matAlloy);
+      const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, 0.044, 8, false), matAlloy);
       arm.castShadow = true; this.bikeBody.add(arm);
     });
-    const crank = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.28, 8, 14), matFrame);
-    crank.rotation.x = Math.PI / 2; crank.position.set(0, 0.6, -0.02); crank.castShadow = true; this.bikeBody.add(crank);
-    const belly = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.42, 6, 10), matCarbon);
-    belly.rotation.x = Math.PI / 2; belly.position.set(0, 0.45, -0.06); this.bikeBody.add(belly);
-    [-0.18, 0.18].forEach((fx) => {
+    const hugger = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.3, 14, 1, true, -0.7, 1.4), matCarbon);
+    hugger.rotation.z = Math.PI / 2; hugger.rotation.y = Math.PI / 2; hugger.position.set(0, 0.46, 0.88); this.bikeBody.add(hugger);
+    const monoShock = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.38, 10), matCaliper);
+    monoShock.position.set(0, 0.7, 0.36); monoShock.rotation.x = 0.52; this.bikeBody.add(monoShock);
+
+    // Ribbed twin-cylinder engine block + radiator core + belly pan
+    const crank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.56), matFrame);
+    crank.position.set(0, 0.62, -0.02); crank.castShadow = true; this.bikeBody.add(crank);
+    const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.08), matAlloy);
+    radiator.position.set(0, 0.68, -0.34); radiator.rotation.x = 0.28; this.bikeBody.add(radiator);
+    const belly = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.78), matCarbon);
+    belly.position.set(0, 0.4, -0.08); belly.rotation.x = 0.06; this.bikeBody.add(belly);
+
+    // Exposed angular trellis frame tubes
+    [-0.2, 0.2].forEach((fx) => {
       const fCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(fx * 0.9, 1.08, -0.48), new THREE.Vector3(fx * 1.12, 0.88, -0.08),
-        new THREE.Vector3(fx, 0.92, 0.48), new THREE.Vector3(fx * 0.72, 1.12, 0.92)
+        new THREE.Vector3(fx * 0.9, 1.08, -0.48), new THREE.Vector3(fx * 1.15, 0.9, -0.06),
+        new THREE.Vector3(fx, 0.94, 0.48), new THREE.Vector3(fx * 0.72, 1.12, 0.92)
       ]);
-      this.bikeBody.add(new THREE.Mesh(new THREE.TubeGeometry(fCurve, 16, 0.026, 8, false), this.matAccent));
+      this.bikeBody.add(new THREE.Mesh(new THREE.TubeGeometry(fCurve, 16, 0.028, 8, false), this.matAccent));
     });
+
+    // Crisp angular sculpted superbike fuel tank + aero side fairing winglets!
     const tankShape = new THREE.Shape();
-    tankShape.moveTo(-0.56, 0.92);
-    tankShape.bezierCurveTo(-0.46, 1.24, -0.18, 1.32, 0.12, 1.22);
-    tankShape.quadraticCurveTo(0.32, 1.14, 0.34, 0.98);
-    tankShape.quadraticCurveTo(-0.1, 0.82, -0.56, 0.92);
-    const tankGeo = new THREE.ExtrudeGeometry(tankShape, { depth: 0.36, bevelEnabled: true, bevelThickness: 0.09, bevelSize: 0.06, bevelSegments: 4 });
-    tankGeo.rotateY(-Math.PI / 2); tankGeo.translate(0.18, 0, 0);
+    tankShape.moveTo(-0.56, 0.9);
+    tankShape.lineTo(-0.46, 1.2);
+    tankShape.quadraticCurveTo(-0.18, 1.32, 0.14, 1.2);
+    tankShape.lineTo(0.36, 0.98);
+    tankShape.lineTo(-0.12, 0.84);
+    tankShape.closePath();
+    const tankGeo = new THREE.ExtrudeGeometry(tankShape, { depth: 0.38, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.05, bevelSegments: 3 });
+    tankGeo.rotateY(-Math.PI / 2); tankGeo.translate(0.19, 0, 0);
     const tank = new THREE.Mesh(tankGeo, this.matBody); tank.castShadow = true; this.bikeBody.add(tank);
-    [-0.255, 0.255].forEach((sx) => {
-      const fin = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.42, 6, 10), matWhite);
-      fin.position.set(sx, 1.04, -0.22); fin.rotation.x = 1.25; fin.rotation.z = sx > 0 ? -0.18 : 0.18; this.bikeBody.add(fin);
+
+    // Side fairing cowls & MotoGP aero winglets
+    [-0.285, 0.285].forEach((sx) => {
+      const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.64), this.matBody);
+      shroud.position.set(sx, 0.86, -0.24); shroud.rotation.x = 0.22; shroud.rotation.z = sx > 0 ? -0.14 : 0.14;
+      shroud.castShadow = true; this.bikeBody.add(shroud);
+      const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.18), matCarbon);
+      winglet.position.set(sx * 1.28, 0.88, -0.44); winglet.rotation.z = sx > 0 ? -0.22 : 0.22;
+      this.bikeBody.add(winglet);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.56), matWhite);
+      stripe.position.set(sx * 1.03, 0.98, -0.16); stripe.rotation.x = 0.16; this.bikeBody.add(stripe);
     });
-    const seatGeo = new THREE.CapsuleGeometry(0.145, 0.56, 8, 14);
-    seatGeo.scale(1.05, 0.55, 1.0);
-    const seat = new THREE.Mesh(seatGeo, matLeather); seat.rotation.x = Math.PI / 2 - 0.08; seat.position.set(0, 0.99, 0.36); this.bikeBody.add(seat);
+
+    // Stepped Alcantara race seat + sharp swept tail cowl + boomerang LED brake light
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.58), matLeather);
+    seat.position.set(0, 0.99, 0.34); seat.rotation.x = -0.06; this.bikeBody.add(seat);
     const tailShape = new THREE.Shape();
-    tailShape.moveTo(0.34, 0.98); tailShape.quadraticCurveTo(0.76, 1.06, 1.18, 1.18);
-    tailShape.quadraticCurveTo(1.26, 1.12, 1.1, 1.0); tailShape.quadraticCurveTo(0.72, 0.88, 0.34, 0.92); tailShape.closePath();
-    const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 3 });
-    tailGeo.rotateY(-Math.PI / 2); tailGeo.translate(0.1, 0, 0);
+    tailShape.moveTo(0.36, 0.96);
+    tailShape.lineTo(0.74, 1.1);
+    tailShape.lineTo(1.22, 1.22);
+    tailShape.lineTo(1.16, 1.04);
+    tailShape.lineTo(0.68, 0.9);
+    tailShape.closePath();
+    const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 3 });
+    tailGeo.rotateY(-Math.PI / 2); tailGeo.translate(0.11, 0, 0);
     const tail = new THREE.Mesh(tailGeo, this.matBody); tail.castShadow = true; this.bikeBody.add(tail);
     const tailGlowCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.16, 1.12, 1.12), new THREE.Vector3(0, 1.15, 1.24), new THREE.Vector3(0.16, 1.12, 1.12)
+      new THREE.Vector3(-0.18, 1.14, 1.18), new THREE.Vector3(0, 1.2, 1.28), new THREE.Vector3(0.18, 1.14, 1.18)
     ]);
-    this.bikeBody.add(new THREE.Mesh(new THREE.TubeGeometry(tailGlowCurve, 10, 0.028, 8, false), matTaillight));
-    [-0.22, 0.22].forEach((ex) => {
+    this.bikeBody.add(new THREE.Mesh(new THREE.TubeGeometry(tailGlowCurve, 10, 0.032, 8, false), matTaillight));
+    const plateBracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.04), matCarbon);
+    plateBracket.position.set(0, 0.96, 1.22); plateBracket.rotation.x = -0.5; this.bikeBody.add(plateBracket);
+
+    // Twin upswept titanium-carbon exhausts + nitro flame cones
+    [-0.23, 0.23].forEach((ex) => {
       const pipeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(ex * 0.7, 0.54, -0.26), new THREE.Vector3(ex * 1.05, 0.52, 0.22),
-        new THREE.Vector3(ex * 1.12, 0.72, 0.66), new THREE.Vector3(ex * 1.08, 0.9, 1.02)
+        new THREE.Vector3(ex * 0.72, 0.54, -0.26), new THREE.Vector3(ex * 1.08, 0.5, 0.22),
+        new THREE.Vector3(ex * 1.14, 0.72, 0.68), new THREE.Vector3(ex * 1.1, 0.92, 1.06)
       ]);
       this.bikeBody.add(new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 14, 0.032, 8, false), matChrome));
-      const muffler = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.34, 6, 12), matCarbon);
-      muffler.position.set(ex * 1.06, 0.92, 1.08); muffler.rotation.x = 1.18; this.bikeBody.add(muffler);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.92, 10), this.matFlame);
-      flame.rotation.x = Math.PI / 2 - 0.32; flame.position.set(ex * 1.06, 1.08, 1.62); flame.visible = false;
+      const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.072, 0.42, 12), matCarbon);
+      muffler.position.set(ex * 1.1, 0.94, 1.12); muffler.rotation.x = 1.16; this.bikeBody.add(muffler);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.08, 12), matAlloy);
+      tip.position.set(ex * 1.1, 1.02, 1.32); tip.rotation.x = 1.16; this.bikeBody.add(tip);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 1.02, 10), this.matFlame);
+      flame.rotation.x = Math.PI / 2 - 0.34; flame.position.set(ex * 1.1, 1.12, 1.72); flame.visible = false;
       this.bikeBody.add(flame); this.bikeFlameCones.push(flame);
     });
+
+    // Aggressive angular Streetfighter Front Fork, Twin-Eye LED Cowl, DRLs, Bubble Screen & Mirrors
     this.frontFork.position.set(0, 1.14, -0.56);
     this.bikeBody.add(this.frontFork);
-    [-0.14, 0.14].forEach((fx) => {
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.032, 0.48, 10), matGold);
+    [-0.15, 0.15].forEach((fx) => {
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.48, 10), matGold);
       upper.position.set(fx, -0.14, -0.14); upper.rotation.x = -0.36; this.frontFork.add(upper);
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.023, 0.42, 10), matChrome);
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.024, 0.42, 10), matChrome);
       lower.position.set(fx, -0.46, -0.26); lower.rotation.x = -0.36; this.frontFork.add(lower);
     });
-    const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), this.matBody);
-    cowl.scale.set(1.0, 0.85, 1.3); cowl.position.set(0, 0.06, -0.24); this.frontFork.add(cowl);
-    [-0.07, 0.07].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), matHeadlight);
-      hl.position.set(lx, 0.06, -0.42); this.frontFork.add(hl);
+    const noseCowl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.34), this.matBody);
+    noseCowl.position.set(0, 0.06, -0.26); noseCowl.rotation.x = 0.22; noseCowl.castShadow = true; this.frontFork.add(noseCowl);
+    const noseBeak = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.26, 4), this.matBody);
+    noseBeak.rotation.x = -Math.PI / 2 + 0.18; noseBeak.rotation.y = Math.PI / 4;
+    noseBeak.scale.set(1.2, 1.0, 0.65); noseBeak.position.set(0, 0.02, -0.48); this.frontFork.add(noseBeak);
+    [-0.095, 0.095].forEach((lx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.05), matHeadlight);
+      hl.position.set(lx, 0.05, -0.44); hl.rotation.z = lx > 0 ? 0.18 : -0.18; this.frontFork.add(hl);
+      const drl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.022, 0.04), matDrl);
+      drl.position.set(lx, 0.1, -0.43); drl.rotation.z = lx > 0 ? 0.26 : -0.26; this.frontFork.add(drl);
     });
-    const screen = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.34, 12, 1, true, -0.85, 1.7), matVisor);
-    screen.position.set(0, 0.25, -0.16); screen.rotation.x = -0.5; screen.rotation.y = Math.PI; this.frontFork.add(screen);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.04), matVisor);
+    screen.position.set(0, 0.24, -0.18); screen.rotation.x = -0.62; this.frontFork.add(screen);
     const barCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.46, 0.22, 0.08), new THREE.Vector3(-0.22, 0.26, -0.02),
       new THREE.Vector3(0.22, 0.26, -0.02), new THREE.Vector3(0.46, 0.22, 0.08)
     ]);
-    this.frontFork.add(new THREE.Mesh(new THREE.TubeGeometry(barCurve, 14, 0.018, 8, false), matChrome));
+    this.frontFork.add(new THREE.Mesh(new THREE.TubeGeometry(barCurve, 14, 0.019, 8, false), matChrome));
+    // Hand guards, brake levers & sport side mirrors
     [-0.42, 0.42].forEach((gx) => {
-      const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.14, 6, 8), matWhite);
-      guard.rotation.z = Math.PI / 2; guard.position.set(gx, 0.23, -0.03); this.frontFork.add(guard);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.07), matCarbon);
+      guard.position.set(gx, 0.23, -0.03); this.frontFork.add(guard);
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 6), matCarbon);
+      stalk.position.set(gx * 0.78, 0.34, -0.12); stalk.rotation.z = gx > 0 ? -0.48 : 0.48; this.frontFork.add(stalk);
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.03), matCarbon);
+      mirror.position.set(gx * 0.94, 0.42, -0.14); this.frontFork.add(mirror);
     });
-    this.frontWheel.add(buildWheel(this.frontRadius, 0.22, false));
+    this.frontWheel.add(buildWheel(this.frontRadius, 0.23, false));
+    const fCal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.11), matCaliper);
+    fCal.position.set(-0.11, 0.16, 0.09); this.frontWheel.add(fCal);
     this.frontWheel.position.set(0, -0.7, -0.34);
     this.frontFork.add(this.frontWheel);
 

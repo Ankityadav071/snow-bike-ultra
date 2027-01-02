@@ -201,11 +201,6 @@ export class AudioEngine {
     this.tone(160, 34, 0.36, 'sawtooth', 0.18);
     this.tone(95, 28, 0.3, 'square', 0.08);
   }
-  public bottle(combo = 1): void {
-    const pitch = Math.min(1.72, 1 + (combo - 1) * 0.09);
-    this.tone(1180 * pitch, 1760 * pitch, 0.09, 'sine', 0.11);
-    setTimeout(() => this.tone(2240 * pitch, 1980 * pitch, 0.12, 'triangle', 0.06), 30);
-  }
   private brassHonk(f1: number, f2: number, startOffset: number, dur: number, vol: number): void {
     if (!this.ctx || this.muted) return;
     const t0 = this.ctx.currentTime + startOffset;

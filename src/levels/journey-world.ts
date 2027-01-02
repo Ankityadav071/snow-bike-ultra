@@ -182,7 +182,7 @@ export interface JourneyBoss {
 }
 
 export interface JourneyBottle {
-  kind: 'coin' | 'bottle' | 'diamond';
+  kind: 'coin' | 'diamond';
   value: number;
   scoreVal: number;
   s: number;
@@ -405,41 +405,6 @@ function buildTerrainFlanks(
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
-}
-
-function createBottleGeometryRefs() {
-  const profile = [
-    new THREE.Vector2(0.0, 0.0), new THREE.Vector2(0.19, 0.0), new THREE.Vector2(0.22, 0.08),
-    new THREE.Vector2(0.22, 0.56), new THREE.Vector2(0.18, 0.72), new THREE.Vector2(0.095, 0.88),
-    new THREE.Vector2(0.082, 1.12), new THREE.Vector2(0.098, 1.16), new THREE.Vector2(0.096, 1.24),
-    new THREE.Vector2(0.0, 1.26)
-  ];
-  const glassGeo = new THREE.LatheGeometry(profile, 14); glassGeo.translate(0, -0.58, 0);
-  const labelGeo = new THREE.CylinderGeometry(0.228, 0.228, 0.26, 14, 1, true); labelGeo.translate(0, -0.26, 0);
-  const foilGeo = new THREE.CylinderGeometry(0.098, 0.105, 0.24, 12); foilGeo.translate(0, 0.52, 0);
-  const neckRingGeo = new THREE.TorusGeometry(0.105, 0.018, 6, 14); neckRingGeo.rotateX(Math.PI / 2); neckRingGeo.translate(0, 0.36, 0);
-
-  const matGlass = new THREE.MeshPhysicalMaterial({ color: '#0c7c3e', emissive: '#095228', emissiveIntensity: 0.42, roughness: 0.1, metalness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 2.0 });
-  const matLabel = new THREE.MeshStandardMaterial({ color: '#f5e7be', emissive: '#c89b32', emissiveIntensity: 0.32, roughness: 0.55, side: THREE.DoubleSide });
-  const matFoil = new THREE.MeshStandardMaterial({ color: '#f2c138', emissive: '#e09a18', emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.9, envMapIntensity: 1.8 });
-
-  const gCanvas = document.createElement('canvas'); gCanvas.width = 64; gCanvas.height = 64;
-  const gCtx = gCanvas.getContext('2d')!;
-  const rg = gCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  rg.addColorStop(0.0, 'rgba(130, 255, 170, 0.7)'); rg.addColorStop(0.45, 'rgba(245, 212, 92, 0.26)'); rg.addColorStop(1.0, 'rgba(0,0,0,0)');
-  gCtx.fillStyle = rg; gCtx.fillRect(0, 0, 64, 64);
-  const matGlow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gCanvas), transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false });
-  const glowGeo = new THREE.PlaneGeometry(1.15, 1.15);
-
-  return () => {
-    const g = new THREE.Group();
-    const tilt = new THREE.Group(); tilt.rotation.z = 0.2;
-    tilt.add(new THREE.Mesh(glassGeo, matGlass), new THREE.Mesh(labelGeo, matLabel), new THREE.Mesh(foilGeo, matFoil), new THREE.Mesh(neckRingGeo, matFoil));
-    g.add(tilt);
-    const halo = new THREE.Mesh(glowGeo, matGlow); halo.rotation.x = -Math.PI / 2; halo.position.y = -0.58; g.add(halo);
-    g.scale.setScalar(1.22);
-    return g;
-  };
 }
 
 function createAutoRickshaw(shared: {
@@ -1517,25 +1482,23 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     conePlacements.push(dummy.matrix.clone());
   };
 
-  const makeBottle = createBottleGeometryRefs();
   const makeCoin = createGoldCoinRefs();
   const makeDiamond = createDiamondRefs();
   const makeMagnet = createMagnetMeshRefs();
   const makeShield = createShieldMeshRefs();
   const makeSurge = createSurgePowerUpRefs();
 
-  const addPickup = (kind: 'coin' | 'bottle' | 'diamond', s: number, x: number, y = 0.92) => {
-    const mesh = kind === 'coin' ? makeCoin() : kind === 'diamond' ? makeDiamond() : makeBottle();
+  const addPickup = (kind: 'coin' | 'diamond', s: number, x: number, y = 0.92) => {
+    const mesh = kind === 'coin' ? makeCoin() : makeDiamond();
     const f = spline.getFrame(s);
     const basePos = f.pos.clone().addScaledVector(f.right, x).addScaledVector(f.up, y);
     mesh.position.copy(basePos);
     group.add(mesh);
-    const value = kind === 'diamond' ? 25 : kind === 'bottle' ? 5 : 1;
-    const scoreVal = kind === 'diamond' ? 200 : kind === 'bottle' ? 60 : 25;
+    const value = kind === 'diamond' ? 25 : 1;
+    const scoreVal = kind === 'diamond' ? 200 : 30;
     bottles.push({ kind, value, scoreVal, s, x, y, collected: false, mesh, basePos, origPos: basePos.clone(), origS: s, origX: x, phase: s * 0.27 });
   };
-  const addBottle = (s: number, x: number, y = 0.88) => addPickup('bottle', s, x, y);
-  const addCoin = (s: number, x: number, y = 0.86) => addPickup('coin', s, x, y);
+  const addCoin = (s: number, x: number, y = 0.88) => addPickup('coin', s, x, y);
   const addDiamond = (s: number, x: number, y = 1.65) => addPickup('diamond', s, x, y);
   const addCoinWeave = (s0: number, count: number, spacing: number, startX: number, endX: number, y = 0.88) => {
     for (let i = 0; i < count; i++) {
@@ -1553,17 +1516,15 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   };
   const addBottleLine = (s0: number, count: number, spacing: number, x: number, y = 0.92) => {
     for (let i = 0; i < count; i++) {
-      if (i % 3 === 1) addBottle(s0 + i * spacing, x, y);
-      else addCoin(s0 + i * spacing, x, y);
+      addCoin(s0 + i * spacing, x, y);
     }
   };
   const addBottleArc = (sCenter: number, x: number, span: number, peakH: number, count = 5) => {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       const y = 1.15 + Math.sin(t * Math.PI) * peakH;
-      if (i === Math.floor(count / 2) && peakH >= 3.2) addDiamond(sCenter - span / 2 + t * span, x, y);
-      else if (i % 2 === 0) addCoin(sCenter - span / 2 + t * span, x, y);
-      else addBottle(sCenter - span / 2 + t * span, x, y);
+      if (i === Math.floor(count / 2) && peakH >= 2.8) addDiamond(sCenter - span / 2 + t * span, x, y);
+      else addCoin(sCenter - span / 2 + t * span, x, y);
     }
   };
   const addRamp = (s: number, x: number, launchVy = 15.2, label?: string, width = 3.6, length = 8.6, height = 2.0) => {
@@ -2183,11 +2144,11 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     }
   });
 
-  // Crisp instanced 3-lane dashed highway guide lines (separating lanes -3.6 / 0 / +3.6!)
+  // === v8: AAA Instanced Highway Markings, Cat's-Eye Reflectors, Kerbs, Guardrails & Speed Chevrons ===
   const dashCount = Math.ceil(trackLength / 10) * 2 + 4;
-  const dashGeo = new THREE.PlaneGeometry(0.18, 3.6);
+  const dashGeo = new THREE.PlaneGeometry(0.22, 4.1);
   dashGeo.rotateX(-Math.PI / 2);
-  const dashMat = new THREE.MeshBasicMaterial({ color: '#eef4fa', transparent: true, opacity: 0.44, depthWrite: false });
+  const dashMat = new THREE.MeshBasicMaterial({ color: '#f7fafc', transparent: true, opacity: 0.72, depthWrite: false });
   const dashInst = new THREE.InstancedMesh(dashGeo, dashMat, dashCount);
   let di = 0;
   for (let s = 8; s < trackLength - 8; s += 10) {
@@ -2199,9 +2160,124 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       dashInst.setMatrixAt(di++, dummy.matrix);
     }
   }
-  dashInst.count = di;
-  dashInst.instanceMatrix.needsUpdate = true;
-  group.add(dashInst);
+  dashInst.count = di; dashInst.instanceMatrix.needsUpdate = true; group.add(dashInst);
+
+  // Dual solid outer highway shoulder lines (dramatic perspective framing!)
+  const edgeStep = 6;
+  const edgeCount = Math.ceil(trackLength / edgeStep) * 2 + 4;
+  const edgeGeo = new THREE.PlaneGeometry(0.24, edgeStep + 0.15);
+  edgeGeo.rotateX(-Math.PI / 2);
+  const edgeMat = new THREE.MeshBasicMaterial({ color: '#ffe57f', transparent: true, opacity: 0.85, depthWrite: false });
+  const edgeInst = new THREE.InstancedMesh(edgeGeo, edgeMat, edgeCount);
+  let ei = 0;
+  for (let s = 4; s < trackLength - 4; s += edgeStep) {
+    for (const side of [-1, 1]) {
+      if (ei >= edgeCount) break;
+      spline.place(dummy, s, side * (hw - 0.52), 0.058);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      edgeInst.setMatrixAt(ei++, dummy.matrix);
+    }
+  }
+  edgeInst.count = ei; edgeInst.instanceMatrix.needsUpdate = true; group.add(edgeInst);
+
+  // Glowing amber cat's-eye road reflectors along lane dividers & cyan-white edge studs
+  const studCount = Math.ceil(trackLength / 10) * 4 + 8;
+  const studGeo = new THREE.BoxGeometry(0.18, 0.06, 0.24);
+  const studAmberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.5, 0.22) });
+  const studWhiteMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 2.3, 2.6) });
+  const studAmber = new THREE.InstancedMesh(studGeo, studAmberMat, studCount);
+  const studWhite = new THREE.InstancedMesh(studGeo, studWhiteMat, studCount);
+  let sai = 0, swi = 0;
+  for (let s = 12; s < trackLength - 10; s += 10) {
+    for (const lx of [-2.05, 2.05]) {
+      if (sai < studCount) {
+        spline.place(dummy, s + 5, lx, 0.06);
+        dummy.scale.setScalar(1); dummy.updateMatrix();
+        studAmber.setMatrixAt(sai++, dummy.matrix);
+      }
+    }
+    for (const side of [-1, 1]) {
+      if (swi < studCount) {
+        spline.place(dummy, s, side * (hw - 0.52), 0.062);
+        dummy.scale.setScalar(1); dummy.updateMatrix();
+        studWhite.setMatrixAt(swi++, dummy.matrix);
+      }
+    }
+  }
+  studAmber.count = sai; studAmber.instanceMatrix.needsUpdate = true;
+  studWhite.count = swi; studWhite.instanceMatrix.needsUpdate = true;
+  group.add(studAmber, studWhite);
+
+  // Continuous speed-sense highway edge kerb blocks + galvanized steel guardrail posts!
+  const kerbStep = 4;
+  const kerbCount = Math.ceil(trackLength / kerbStep) + 4;
+  const kerbGeo = new THREE.BoxGeometry(0.42, 0.22, 3.85);
+  const kerbRed = new THREE.InstancedMesh(kerbGeo, new THREE.MeshStandardMaterial({ color: '#d82828', roughness: 0.62, metalness: 0.1 }), kerbCount * 2);
+  const kerbWht = new THREE.InstancedMesh(kerbGeo, new THREE.MeshStandardMaterial({ color: '#f2f5f8', roughness: 0.56, metalness: 0.08 }), kerbCount * 2);
+  const postGeo = new THREE.BoxGeometry(0.14, 0.88, 0.14);
+  const railGeo = new THREE.BoxGeometry(0.12, 0.26, 7.95);
+  const railCapGeo = new THREE.BoxGeometry(0.18, 0.12, 0.22);
+  const postMat = new THREE.MeshStandardMaterial({ color: '#6f7c8a', roughness: 0.42, metalness: 0.82 });
+  const railMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.34, metalness: 0.88 });
+  const capMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.55, 0.25) });
+  const postInst = new THREE.InstancedMesh(postGeo, postMat, Math.ceil(trackLength / 8) * 2 + 8);
+  const railInst = new THREE.InstancedMesh(railGeo, railMat, Math.ceil(trackLength / 8) * 2 + 8);
+  const capInst = new THREE.InstancedMesh(railCapGeo, capMat, Math.ceil(trackLength / 8) * 2 + 8);
+  let kri = 0, kwi = 0, rpi = 0, rli = 0, rci = 0;
+  for (let s = 4; s < trackLength - 4; s += kerbStep) {
+    const segId = getSegmentAt(s).id;
+    if (segId === 'delhi') continue; // Delhi already has yellow-black urban kerbs!
+    const isRed = Math.floor(s / kerbStep) % 2 === 0;
+    for (const side of [-1, 1]) {
+      spline.place(dummy, s, side * (hw + 0.18), 0.1);
+      dummy.scale.setScalar(1); dummy.updateMatrix();
+      if (isRed) kerbRed.setMatrixAt(kri++, dummy.matrix);
+      else kerbWht.setMatrixAt(kwi++, dummy.matrix);
+    }
+    if (Math.floor(s) % 8 === 0) {
+      for (const side of [-1, 1]) {
+        spline.place(dummy, s, side * (hw + 0.62), 0.44);
+        dummy.scale.setScalar(1); dummy.updateMatrix();
+        postInst.setMatrixAt(rpi++, dummy.matrix);
+        spline.place(dummy, s + 4, side * (hw + 0.56), 0.68);
+        dummy.scale.setScalar(1); dummy.updateMatrix();
+        railInst.setMatrixAt(rli++, dummy.matrix);
+        spline.place(dummy, s, side * (hw + 0.5), 0.78);
+        dummy.scale.setScalar(1); dummy.updateMatrix();
+        capInst.setMatrixAt(rci++, dummy.matrix);
+      }
+    }
+  }
+  kerbRed.count = kri; kerbRed.instanceMatrix.needsUpdate = true;
+  kerbWht.count = kwi; kerbWht.instanceMatrix.needsUpdate = true;
+  postInst.count = rpi; postInst.instanceMatrix.needsUpdate = true;
+  railInst.count = rli; railInst.instanceMatrix.needsUpdate = true;
+  capInst.count = rci; capInst.instanceMatrix.needsUpdate = true;
+  group.add(kerbRed, kerbWht, postInst, railInst, capInst);
+
+  // Painted glowing forward chevron speed-arrows on the road every 120m
+  const chC = document.createElement('canvas'); chC.width = 256; chC.height = 256;
+  const chCtx = chC.getContext('2d')!;
+  chCtx.clearRect(0, 0, 256, 256);
+  chCtx.strokeStyle = 'rgba(255, 224, 96, 0.78)';
+  chCtx.lineWidth = 22; chCtx.lineCap = 'round'; chCtx.lineJoin = 'round';
+  for (const cy of [86, 178]) {
+    chCtx.beginPath(); chCtx.moveTo(42, cy + 48); chCtx.lineTo(128, cy - 32); chCtx.lineTo(214, cy + 48); chCtx.stroke();
+  }
+  const chTex = new THREE.CanvasTexture(chC); chTex.colorSpace = THREE.SRGBColorSpace;
+  const chGeo = new THREE.PlaneGeometry(3.2, 4.6); chGeo.rotateX(-Math.PI / 2);
+  const chMat = new THREE.MeshBasicMaterial({ map: chTex, transparent: true, opacity: 0.75, depthWrite: false });
+  const chCount = Math.ceil(trackLength / 110) + 4;
+  const chInst = new THREE.InstancedMesh(chGeo, chMat, chCount);
+  let chi = 0;
+  for (let s = 46; s < trackLength - 40; s += 110) {
+    if (chi >= chCount) break;
+    spline.place(dummy, s, 0, 0.064);
+    dummy.scale.setScalar(1); dummy.updateMatrix();
+    chInst.setMatrixAt(chi++, dummy.matrix);
+  }
+  chInst.count = chi; chInst.instanceMatrix.needsUpdate = true; group.add(chInst);
 
   // Authentic NH-44 Yellow-and-White Kilometer Milestone Stones every 500m (+ opening 0 KM!)
   const startLabel = level.biomes[0] === 'desert' ? 'THAR' : level.biomes[0] === 'coastal' ? 'GOA' : level.biomes[0] === 'mountain' ? 'PEAK' : 'DELHI';
