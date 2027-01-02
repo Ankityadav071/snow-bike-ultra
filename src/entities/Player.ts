@@ -127,7 +127,7 @@ export class PlayerRig {
     tankShape.quadraticCurveTo(0.32, 1.14, 0.34, 0.98);
     tankShape.quadraticCurveTo(-0.1, 0.82, -0.56, 0.92);
     const tankGeo = new THREE.ExtrudeGeometry(tankShape, { depth: 0.36, bevelEnabled: true, bevelThickness: 0.09, bevelSize: 0.06, bevelSegments: 4 });
-    tankGeo.rotateY(Math.PI / 2); tankGeo.translate(-0.18, 0, 0);
+    tankGeo.rotateY(-Math.PI / 2); tankGeo.translate(0.18, 0, 0);
     const tank = new THREE.Mesh(tankGeo, this.matBody); tank.castShadow = true; this.bikeBody.add(tank);
     [-0.255, 0.255].forEach((sx) => {
       const fin = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.42, 6, 10), matWhite);
@@ -140,7 +140,7 @@ export class PlayerRig {
     tailShape.moveTo(0.34, 0.98); tailShape.quadraticCurveTo(0.76, 1.06, 1.18, 1.18);
     tailShape.quadraticCurveTo(1.26, 1.12, 1.1, 1.0); tailShape.quadraticCurveTo(0.72, 0.88, 0.34, 0.92); tailShape.closePath();
     const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 3 });
-    tailGeo.rotateY(Math.PI / 2); tailGeo.translate(-0.1, 0, 0);
+    tailGeo.rotateY(-Math.PI / 2); tailGeo.translate(0.1, 0, 0);
     const tail = new THREE.Mesh(tailGeo, this.matBody); tail.castShadow = true; this.bikeBody.add(tail);
     const tailGlowCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.16, 1.12, 1.12), new THREE.Vector3(0, 1.15, 1.24), new THREE.Vector3(0.16, 1.12, 1.12)
