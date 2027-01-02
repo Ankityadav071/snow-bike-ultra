@@ -60,24 +60,22 @@ jobs:
           path: dist-android/dilli-to-himalaya-heroes.apk
           retention-days: 90
 
-      - name: Publish GitHub Release v8.0 with APK
+      - name: Publish GitHub Release v9.0 with APK
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v8.0' }}
-          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v8.0' }} (Android APK)"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v9.0' }}
+          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v9.0' }} (Android APK)"
           body: |
-            Signed offline Android APK (`com.dillitohimalaya.heroes` v8.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
+            Signed offline Android APK (`com.dillitohimalaya.heroes` v9.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
 
             **Download:** Tap `dilli-to-himalaya-heroes.apk` below, open it on your Android phone, allow **Install unknown apps**, and install!
 
-            **What's New in v8.0:**
-            - **Dedicated 3D Showroom Garage:** Dark studio bay, rotating LED turntable plinth, hex-grid floor, volumetric overhead spotlight, curved studio wall w/ light ribs & 3-point lighting!
-            - **Sculpted Articulated Heroes:** Angular racing/superhero helmets with glossy visors, rear aero fins, armored chest/spine plates, pauldrons, elbow/knee pads & riding boots!
-            - **Upgraded MotoGP Agni R1 Bike & Wedge Supercar:** Twin-eye LED cowl, DRL eyebrows, aero winglets, mirrors, mono-shock spring, radial calipers & widebody Gully Muscle!
-            - **Upgraded Highways:** Dual yellow shoulder lines, glowing amber cat's-eye road reflectors, red/white speed kerbs, galvanized steel guardrails & painted chevron arrows!
-            - **Coins Only (Zero Bottles!):** Clean Gold Coin (`₹1`) & Diamond (`₹25`) economy with `2× COIN FEVER`!
-            - **Bold Kinetic Racing UI/UX:** Skewed metallic HUD badges, custom inline SVG combat icons & circular SVG Super progress ring!
+            **What's New in v9.0:**
+            - **Clean Real-Game UI/UX (Less AI, More Game!):** Hidden gameplay HUD on Title/Finish, crisp flat 3D-lipped tactile arcade buttons, unified Racing Gold / Slate / Crimson palette!
+            - **Minimal Title Screen:** Clean wallet + mute top bar, bold logo lockup, Act Stepper (`‹ ACT 1 · DELHI ›`), `GARAGE` / `STORY` buttons, giant tactile `PLAY` button!
+            - **Decluttered Gameplay HUD:** Graphics toggle moved inside Pause Menu; crisp micro-labeled action pads (`SLIDE`, `JUMP`, `HIT`, `NITRO`, `ULT`).
+            - **Smooth Sculpted MotoGP Helmet & Rounded Hero Torso:** Clean aerodynamic silhouette from all 360° angles in the 3D Showroom!
             - **Live Web Preview:** https://snow-bike-ultra.vercel.app
           files: dist-android/dilli-to-himalaya-heroes.apk
           make_latest: "true"

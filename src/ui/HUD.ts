@@ -1,7 +1,7 @@
 import type { QualityMode } from '../engine/Renderer';
 import type { BikeLiveryId } from '../entities/Player';
 import { HERO_DEFS, VEHICLE_DEFS, type HeroId, type VehicleId } from '../entities/Roster';
-import type { BiomeId, LevelId } from '../levels/journey-world';
+import { LEVEL_METAS, type BiomeId, type LevelId } from '../levels/journey-world';
 import type { Progression, UpgradeId } from '../engine/Progression';
 import type { SteerMode } from '../engine/InputManager';
 
@@ -52,24 +52,30 @@ export interface ProgressMarker {
   s: number;
 }
 
-const UPGRADE_META: { id: UpgradeId; icon: string; name: string; desc: string }[] = [
-  { id: 'engine', icon: '⚡', name: 'ENGINE', desc: '+0.9 m/s Top & Boost Speed' },
-  { id: 'magnet', icon: '🧲', name: 'MAGNET', desc: '+2s Coin & Gem Pull' },
-  { id: 'nitro', icon: '🔥', name: 'NITRO', desc: '+Start Charge & Faster Fill' },
-  { id: 'armor', icon: '🛡️', name: 'ARMOR', desc: '+Combo Grace & +1 Loop Heart' }
+const UPGRADE_META: { id: UpgradeId; name: string; desc: string }[] = [
+  { id: 'engine', name: 'ENGINE', desc: '+0.9 m/s Top & Boost Speed' },
+  { id: 'magnet', name: 'MAGNET', desc: '+2s Coin & Gem Pull' },
+  { id: 'nitro', name: 'NITRO', desc: '+Start Charge & Faster Fill' },
+  { id: 'armor', name: 'ARMOR', desc: '+Combo Grace & +1 Loop Heart' }
 ];
 
 type GarageTab = 'vehicles' | 'heroes' | 'upgrades';
 
-const SVG_COIN = `<svg class="hud-coin-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="#ffb81c" stroke="#fff3a8" stroke-width="2"/><circle cx="12" cy="12" r="7" fill="none" stroke="#c87a06" stroke-width="1.6"/><text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#5e3400">₹</text></svg>`;
-const SVG_HORN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h4l6 4V6L7 10H3z"/><path d="M17 9a4 4 0 0 1 0 6"/><path d="M19.8 6.5a8 8 0 0 1 0 11"/></svg>`;
-const SVG_SLIDE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v13"/><path d="M6 12l6 6 6-6"/><path d="M5 20h14"/></svg>`;
-const SVG_JUMP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V7"/><path d="M6 12l6-6 6 6"/><path d="M5 4h14"/></svg>`;
-const SVG_STRIKE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M9.5 17.5L21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/></svg>`;
+const SVG_COIN = `<svg class="v9-coin-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="#ffc21a" stroke="#fff2a6" stroke-width="2"/><circle cx="12" cy="12" r="6.8" fill="none" stroke="#b87800" stroke-width="1.6"/><text x="12" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#4f2c00">₹</text></svg>`;
+const SVG_HORN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h4l6 4V6L7 10H3z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>`;
+const SVG_SLIDE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12"/><path d="M6 11l6 6 6-6"/><path d="M5 20h14"/></svg>`;
+const SVG_JUMP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8"/><path d="M6 13l6-6 6 6"/><path d="M5 4h14"/></svg>`;
+const SVG_STRIKE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M9.5 17.5L21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/></svg>`;
 const SVG_NITRO = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z"/></svg>`;
 const SVG_SUPER = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.2 4-1 5.5-1 8 0 1.4 1.1 2.5 2.5 2.5S16 11.4 16 10c0-.9-.3-1.8-.9-2.6C17.9 9 20 11.9 20 15a8 8 0 1 1-16 0c0-4.4 3.5-8.5 8-13z"/></svg>`;
+const SVG_GARAGE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-7h8v7"/></svg>`;
+const SVG_BOOK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 1 2-2h14"/></svg>`;
+const SVG_PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1"/><rect x="13.8" y="5" width="4.2" height="14" rx="1"/></svg>`;
+const SVG_SND_ON = `<svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`;
+const SVG_SND_OFF = `<svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="display:none"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="22" y2="15"/></svg>`;
 
 export class HUD {
+  private readonly hudTopEl: HTMLElement;
   private readonly coinsEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
   private readonly rankEl: HTMLElement;
@@ -86,6 +92,7 @@ export class HUD {
   private readonly storyModal: HTMLElement;
   private readonly pauseModal: HTMLElement;
   private readonly steerToggleBtn: HTMLButtonElement;
+  private readonly btnQuality: HTMLButtonElement;
   private readonly progressFill: HTMLElement;
   private readonly progressDot: HTMLElement;
   private readonly nitroFill: HTMLElement;
@@ -120,12 +127,11 @@ export class HUD {
   private readonly statBestLbl: HTMLElement;
   private readonly statCoins: HTMLElement;
   private readonly statScore: HTMLElement;
-  private readonly btnQuality: HTMLButtonElement;
-  private readonly soundOnIcon: SVGElement;
-  private readonly soundOffIcon: SVGElement;
+  private readonly soundOnIcons: SVGElement[];
+  private readonly soundOffIcons: SVGElement[];
   private readonly loadingEl: HTMLElement;
   private readonly garageModal: HTMLElement;
-  private readonly garageCashBadge: HTMLElement;
+  private readonly titleCashEl: HTMLElement;
   private readonly garageModalCash: HTMLElement;
   private readonly garageBodyEl: HTMLElement;
   private readonly garageTabBtns: HTMLButtonElement[];
@@ -141,12 +147,12 @@ export class HUD {
     root: HTMLElement,
     badgeLabel: string,
     titleHtml: string,
-    subtitle: string,
+    _subtitle: string,
     trackLength: number,
     isEndless: boolean,
     storyMeta: StoryBriefingMeta,
     checkpointPositions: number[],
-    biomeMarkers: ProgressMarker[],
+    _biomeMarkers: ProgressMarker[],
     bestStarsByLevel: Record<LevelId, number>,
     progression: Progression,
     initialQuality: QualityMode,
@@ -159,22 +165,12 @@ export class HUD {
     this.cb = cb;
     this.activeLivery = initialLivery;
 
-    const starsChip = (lvl: LevelId) => {
-      if (lvl === 7) return '';
-      const st = bestStarsByLevel[lvl] || 0;
-      return st > 0 ? `<span class="lvl-stars">${'★'.repeat(st)}</span>` : '';
-    };
+    const meta = LEVEL_METAS.find((m) => m.id === initialLevel) ?? LEVEL_METAS[0];
+    const cleanTitle = meta.title.replace(/<br\s*\/?>/gi, ' ');
+    const curStars = initialLevel === 7 ? 0 : bestStarsByLevel[initialLevel] || 0;
+    const starsStr = initialLevel === 7 ? '' : `<span class="step-stars">${'★'.repeat(curStars)}${'☆'.repeat(3 - curStars)}</span>`;
     const nextLvl: LevelId | null = initialLevel < 6 ? ((initialLevel + 1) as LevelId) : null;
-    const finishTitle = initialLevel === 6 ? 'MEERA RESCUED!' : initialLevel === 7 ? 'RUN COMPLETE' : `ACT ${initialLevel} CLEAR!`;
-    const lvlPills: Array<{ id: LevelId; label: string; endless?: boolean }> = [
-      { id: 1, label: 'ACT 1' },
-      { id: 2, label: 'ACT 2' },
-      { id: 3, label: 'ACT 3' },
-      { id: 4, label: 'ACT 4' },
-      { id: 5, label: 'ACT 5' },
-      { id: 6, label: 'ACT 6' },
-      { id: 7, label: '∞ LOOP', endless: true }
-    ];
+    const finishTitle = initialLevel === 6 ? 'MEERA RESCUED' : initialLevel === 7 ? 'RUN OVER' : `ACT ${initialLevel} CLEAR`;
 
     root.innerHTML = `
       <div class="speed-lines" id="ui-speed-lines"></div>
@@ -184,64 +180,57 @@ export class HUD {
         <span class="drop d4"></span><span class="drop d5"></span><span class="drop d6"></span>
       </div>
 
-      <div class="hud-top v8-hud">
+      <!-- Clean minimal in-game HUD (hidden on Title & Showroom!) -->
+      <div class="hud-top v9-hud hud-hidden" id="ui-hud-top">
         <div class="hud-row">
           <div class="hud-left">
-            <div class="race-pill coin-pill">${SVG_COIN}<span id="ui-coins">0</span></div>
-            <div class="race-pill score-pill"><span id="ui-score">0</span><em id="ui-rank" class="rank-tag r-d">D</em></div>
+            <div class="v9-stat coin">${SVG_COIN}<span id="ui-coins">0</span></div>
+            <div class="v9-stat score"><span id="ui-score">0</span><em id="ui-rank" class="v9-rank r-d">D</em></div>
           </div>
           <div class="hud-actions">
-            <button class="chip-btn v8-chip" id="btn-quality" title="Graphics Quality">${initialQuality.toUpperCase()}</button>
-            <button class="chip-btn v8-chip" id="btn-mute" title="Toggle Sound" aria-label="Toggle Sound">
-              <svg id="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-              <svg id="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" style="display:none"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-            </button>
-            <button class="chip-btn v8-chip" id="btn-pause" title="Pause" aria-label="Pause">
-              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
-            </button>
+            <button class="v9-icon-btn" id="btn-mute" aria-label="Mute">${SVG_SND_ON}${SVG_SND_OFF}</button>
+            <button class="v9-icon-btn" id="btn-pause" aria-label="Pause">${SVG_PAUSE}</button>
           </div>
         </div>
-        <div class="progress-wrap v8-prog">
-          <div class="progress-fill" id="ui-prog-fill"></div>
+        <div class="v9-prog">
+          <div class="v9-prog-fill" id="ui-prog-fill"></div>
           ${checkpointPositions
-            .map((cpS, i) => `<div class="cp-tick" id="ui-cp-${i}" style="left:${((cpS / trackLength) * 100).toFixed(2)}%"></div>`)
+            .map((cpS, i) => `<div class="v9-cp" id="ui-cp-${i}" style="left:${((cpS / trackLength) * 100).toFixed(2)}%"></div>`)
             .join('')}
-          ${biomeMarkers
-            .map((m) => `<span class="biome-marker" style="left:${Math.min(96, Math.max(4, (m.s / trackLength) * 100 + 4)).toFixed(2)}%">${BIOME_ICONS[m.biome]}</span>`)
-            .join('')}
-          <div class="progress-dot" id="ui-prog-dot"></div>
+          <div class="v9-prog-dot" id="ui-prog-dot"></div>
         </div>
         <div class="sub-bar">
-          <span class="biome-pill v8-biome" id="ui-biome">DELHI • MORNING</span>
+          <span class="v9-loc" id="ui-biome">DELHI</span>
           <div class="powerup-row">
             <span class="pu-pill fever" id="ui-pu-fever" style="display:none">2× <b id="ui-pu-fever-t">8s</b></span>
-            <span class="pu-pill magnet" id="ui-pu-magnet" style="display:none">🧲 <b id="ui-pu-magnet-t">7s</b></span>
-            <span class="pu-pill shield" id="ui-pu-shield" style="display:none">🛡️</span>
+            <span class="pu-pill magnet" id="ui-pu-magnet" style="display:none">MAG <b id="ui-pu-magnet-t">7s</b></span>
+            <span class="pu-pill shield" id="ui-pu-shield" style="display:none">SHD</span>
           </div>
-          <div class="nitro-track v8-nitro"><div class="nitro-fill" id="ui-nitro-fill"></div></div>
+          <div class="v9-nitro"><div class="nitro-fill" id="ui-nitro-fill"></div></div>
         </div>
         <div class="endless-bar" id="ui-endless-bar" style="display:${isEndless ? 'flex' : 'none'}">
           <span class="hearts-pill" id="ui-hearts">❤️❤️❤️</span>
           <span class="lap-pill" id="ui-lap">LAP 1</span>
           <span class="dist-pill" id="ui-dist">0.00 KM</span>
         </div>
-        <div class="boss-wrap v8-boss" id="ui-boss-wrap" style="display:none">
+        <div class="boss-wrap v9-boss" id="ui-boss-wrap" style="display:none">
           <div class="boss-label"><strong id="ui-boss-name">DON BHAIRAVA</strong><span class="boss-sub" id="ui-boss-sub">BOSS</span></div>
           <div class="boss-track"><div class="boss-fill" id="ui-boss-fill"></div></div>
         </div>
       </div>
 
-      <div class="story-banner v8-story" id="ui-story-line"></div>
-      <div class="toast v8-toast" id="ui-toast">BOOST</div>
+      <div class="story-banner v9-story" id="ui-story-line"></div>
+      <div class="toast v9-toast" id="ui-toast">BOOST</div>
 
-      <div class="thumb-controls v8-controls" id="ui-thumb-controls">
+      <!-- Tactile clean arcade thumb controls -->
+      <div class="thumb-controls v9-controls" id="ui-thumb-controls">
         <div class="thumb-left">
-          <button class="action-btn v8-pad horn-btn" id="btn-horn" aria-label="Horn">${SVG_HORN}</button>
-          <button class="action-btn v8-pad slide-btn" id="btn-slide" aria-label="Slide">${SVG_SLIDE}</button>
-          <button class="action-btn v8-pad jump-btn" id="btn-jump" aria-label="Jump">${SVG_JUMP}</button>
+          <button class="v9-pad horn" id="btn-horn" aria-label="Horn">${SVG_HORN}</button>
+          <button class="v9-pad slide" id="btn-slide" aria-label="Slide">${SVG_SLIDE}<small>SLIDE</small></button>
+          <button class="v9-pad jump" id="btn-jump" aria-label="Jump">${SVG_JUMP}<small>JUMP</small></button>
         </div>
         <div class="thumb-right">
-          <button class="action-btn v8-pad super-btn" id="btn-super" aria-label="Super">
+          <button class="v9-pad super" id="btn-super" aria-label="Super">
             <svg class="super-ring-svg" viewBox="0 0 50 50">
               <circle class="sr-bg" cx="25" cy="25" r="22" />
               <circle class="sr-arc" id="ui-super-arc" cx="25" cy="25" r="22" stroke-dasharray="${this.superCircumference.toFixed(1)}" stroke-dashoffset="${this.superCircumference.toFixed(1)}" />
@@ -251,100 +240,114 @@ export class HUD {
           </button>
           <div class="strike-wrap">
             <div class="combo-pips" id="ui-strike-pips"><i></i><i></i><i></i></div>
-            <button class="action-btn v8-pad strike-btn" id="btn-strike" aria-label="Strike">${SVG_STRIKE}</button>
+            <button class="v9-pad strike" id="btn-strike" aria-label="Strike">${SVG_STRIKE}<small>HIT</small></button>
           </div>
-          <button class="action-btn v8-pad nitro-btn" id="btn-nitro" aria-label="Nitro">${SVG_NITRO}</button>
-          <div class="speed-gauge v8-speed" id="ui-speed-wrap"><strong id="ui-speed">0</strong><span>KM/H</span></div>
+          <button class="v9-pad nitro" id="btn-nitro" aria-label="Nitro">${SVG_NITRO}<small>NITRO</small></button>
+          <div class="speed-gauge v9-speed" id="ui-speed-wrap"><strong id="ui-speed">0</strong><span>KM/H</span></div>
         </div>
       </div>
 
-      <div class="overlay v8-title-overlay" id="ui-start">
-        <div class="title-block v8-title-block">
-          <div class="v8-eyebrow">${badgeLabel}</div>
-          <h1 class="title v8-title">${titleHtml}</h1>
-          <p class="subtitle v8-subtitle">${subtitle}</p>
+      <!-- Ultra-clean breathing real-game Title Screen -->
+      <div class="overlay v9-title-screen" id="ui-start">
+        <div class="v9-title-top">
+          <div class="v9-wallet-pill">${SVG_COIN}<span id="ui-title-cash">${progression.cash.toLocaleString()}</span></div>
+          <button class="v9-icon-btn" id="btn-title-mute" aria-label="Mute">${SVG_SND_ON}${SVG_SND_OFF}</button>
         </div>
-        <div class="cta-stack v8-cta">
-          <div class="level-strip v8-levels" aria-label="Select Level">
-            ${lvlPills.map((p) => `<button class="lvl-pill v8-lvl ${p.endless ? 'endless' : ''} ${initialLevel === p.id ? 'active' : ''}" data-level="${p.id}">${p.label}${starsChip(p.id)}</button>`).join('')}
+
+        <div class="v9-logo-block">
+          <div class="v9-logo-tag">${badgeLabel}</div>
+          <h1 class="v9-logo">${titleHtml}</h1>
+        </div>
+
+        <div class="v9-dock">
+          <div class="v9-stepper" aria-label="Select Level">
+            <button class="v9-step-arr" id="btn-lvl-prev" aria-label="Previous Level">‹</button>
+            <div class="v9-step-mid">
+              <strong id="ui-step-label">${meta.shortLabel} · ${cleanTitle}</strong>
+              ${starsStr}
+            </div>
+            <button class="v9-step-arr" id="btn-lvl-next" aria-label="Next Level">›</button>
           </div>
-          <div class="style-row v8-actions-row">
-            <button class="v8-nav-btn story" id="btn-open-story">STORY</button>
-            <button class="v8-nav-btn garage" id="btn-open-garage">3D GARAGE <b id="ui-garage-cash">₹${progression.cash.toLocaleString()}</b></button>
+          <div class="v9-dock-row">
+            <button class="v9-util-btn" id="btn-open-garage">${SVG_GARAGE}<span>GARAGE</span></button>
+            <button class="v9-util-btn" id="btn-open-story">${SVG_BOOK}<span>STORY</span></button>
           </div>
-          <button class="v8-play-btn" id="btn-play">${isEndless ? 'START LOOP' : 'RACE NOW'}</button>
-          <div class="best-pill v8-best" id="ui-start-best" style="display:none">BEST: --</div>
+          <button class="v9-play-btn" id="btn-play">${isEndless ? 'PLAY LOOP' : 'PLAY'}</button>
+          <div class="v9-best" id="ui-start-best" style="display:none">BEST --</div>
         </div>
       </div>
 
-      <div class="overlay hidden" id="ui-finish">
-        <div class="finish-card v8-card">
-          <div class="v8-eyebrow" id="ui-fin-badge">${isEndless ? 'Endless Run Complete' : 'Story Act Complete'}</div>
+      <!-- Clean Victory / Finish Screen -->
+      <div class="overlay hidden v9-modal-bg" id="ui-finish">
+        <div class="finish-card v9-modal">
+          <div class="v9-logo-tag" id="ui-fin-badge">${isEndless ? 'ENDLESS RUN' : 'STAGE CLEAR'}</div>
           <h2 id="ui-fin-heading">${finishTitle}</h2>
           <div class="stars-row" id="ui-fin-stars" style="display:${isEndless ? 'none' : 'flex'}">
             <span class="star">★</span><span class="star">★</span><span class="star">★</span>
           </div>
           <div class="finish-time" id="ui-fin-time">00.00s</div>
           <div class="cash-earned" id="ui-fin-cash">+₹0</div>
-          <div class="new-best" id="ui-new-best" style="display:none">NEW RECORD!</div>
+          <div class="new-best" id="ui-new-best" style="display:none">NEW BEST</div>
           <div class="stats-grid">
-            <div class="stat-box"><strong id="ui-stat-score">0</strong><span>Score</span></div>
-            <div class="stat-box"><strong id="ui-stat-coins">0</strong><span>Coins</span></div>
-            <div class="stat-box"><strong id="ui-stat-best">--</strong><span id="ui-stat-best-lbl">Best</span></div>
+            <div class="stat-box"><strong id="ui-stat-score">0</strong><span>SCORE</span></div>
+            <div class="stat-box"><strong id="ui-stat-coins">0</strong><span>COINS</span></div>
+            <div class="stat-box"><strong id="ui-stat-best">--</strong><span id="ui-stat-best-lbl">BEST</span></div>
           </div>
           <div class="finish-actions">
-            ${nextLvl ? `<button class="v8-play-btn sm" id="btn-next-lvl">ACT ${nextLvl} →</button>` : ''}
-            <button class="btn-primary ${nextLvl ? 'btn-secondary' : ''}" id="btn-again">RACE AGAIN</button>
-            <button class="btn-primary btn-secondary btn-garage-sm" id="btn-fin-garage">3D GARAGE</button>
+            ${nextLvl ? `<button class="v9-play-btn sm" id="btn-next-lvl">NEXT ACT</button>` : ''}
+            <button class="v9-sec-btn" id="btn-again">RETRY</button>
+            <button class="v9-sec-btn" id="btn-fin-garage">GARAGE</button>
           </div>
         </div>
       </div>
 
-      <div class="overlay hidden garage-overlay" id="ui-story-modal">
-        <div class="story-card v8-card">
+      <!-- Compact Story Briefing Card -->
+      <div class="overlay hidden v9-modal-bg" id="ui-story-modal">
+        <div class="story-card v9-modal">
           <div class="garage-head">
             <div>
-              <div class="v8-eyebrow">${storyMeta.actTag} · MISSION</div>
+              <div class="v9-logo-tag">${storyMeta.actTag}</div>
               <h3>${storyMeta.isEndless ? 'ENDLESS BHARAT' : `VS ${storyMeta.bossName}`}</h3>
             </div>
-            <button class="chip-btn v8-chip" id="btn-close-story" aria-label="Close">✕</button>
+            <button class="v9-icon-btn" id="btn-close-story" aria-label="Close">✕</button>
           </div>
           <div class="story-beats">
-            <div class="beat-box"><strong>01 · THREAT</strong><small>${storyMeta.storyBeats[0]}</small></div>
-            <div class="beat-box"><strong>02 · FIGHT</strong><small>${storyMeta.storyBeats[1]}</small></div>
-            <div class="beat-box"><strong>03 · BOSS</strong><small>${storyMeta.storyBeats[2]}</small></div>
+            <div class="beat-box"><strong>1. THREAT</strong><small>${storyMeta.storyBeats[0]}</small></div>
+            <div class="beat-box"><strong>2. FIGHT</strong><small>${storyMeta.storyBeats[1]}</small></div>
+            <div class="beat-box"><strong>3. BOSS</strong><small>${storyMeta.storyBeats[2]}</small></div>
           </div>
           <div class="story-quote">${storyMeta.introLine}</div>
-          <div class="story-controls-strip">
-            <span><b>↑</b> Jump</span><span><b>↓</b> Slide</span><span><b>⚔</b> 3-Hit</span><span><b>🔥</b> Super</span>
-          </div>
-          <button class="v8-play-btn sm" id="btn-story-play">${storyMeta.isEndless ? 'START LOOP' : 'START MISSION'}</button>
+          <button class="v9-play-btn sm" id="btn-story-play">${storyMeta.isEndless ? 'PLAY LOOP' : 'PLAY'}</button>
         </div>
       </div>
 
-      <div class="overlay hidden garage-overlay" id="ui-pause-modal">
-        <div class="pause-card v8-card">
+      <!-- Clean Pause & Settings Menu (Quality lives cleanly here!) -->
+      <div class="overlay hidden v9-modal-bg" id="ui-pause-modal">
+        <div class="pause-card v9-modal">
           <h3>PAUSED</h3>
           <div class="pause-actions">
-            <button class="v8-play-btn sm" id="btn-resume">RESUME</button>
-            <button class="btn-primary btn-secondary" id="btn-steer-toggle">STEER: ${initialSteerMode.toUpperCase()}</button>
-            <button class="btn-primary btn-secondary" id="btn-pause-garage">3D GARAGE</button>
-            <button class="btn-primary btn-secondary" id="btn-pause-restart">RESTART</button>
-            <button class="btn-primary btn-secondary" id="btn-pause-home">HOME</button>
+            <button class="v9-play-btn sm" id="btn-resume">RESUME</button>
+            <div class="v9-pause-grid">
+              <button class="v9-sec-btn" id="btn-steer-toggle">STEER: ${initialSteerMode.toUpperCase()}</button>
+              <button class="v9-sec-btn" id="btn-quality">GFX: ${initialQuality.toUpperCase()}</button>
+            </div>
+            <div class="v9-pause-grid">
+              <button class="v9-sec-btn" id="btn-pause-garage">GARAGE</button>
+              <button class="v9-sec-btn" id="btn-pause-restart">RESTART</button>
+            </div>
+            <button class="v9-sec-btn" id="btn-pause-home">HOME</button>
           </div>
         </div>
       </div>
 
-      <div class="garage-drawer hidden v8-garage" id="ui-garage-modal">
+      <!-- Clean 3D Showroom Garage Drawer -->
+      <div class="garage-drawer hidden v9-garage" id="ui-garage-modal">
         <div class="garage-topbar">
-          <div class="garage-badge">SHOWROOM · DRAG TO SPIN</div>
-          <div class="garage-head-r">
-            <span class="wallet-chip v8-wallet" id="ui-modal-cash">₹${progression.cash.toLocaleString()}</span>
-            <button class="chip-btn v8-chip" id="btn-close-garage" aria-label="Close">✕</button>
-          </div>
+          <div class="v9-wallet-pill">${SVG_COIN}<span id="ui-modal-cash">${progression.cash.toLocaleString()}</span></div>
+          <button class="v9-icon-btn" id="btn-close-garage" aria-label="Close">✕</button>
         </div>
-        <div class="garage-card drawer-card v8-drawer">
-          <div class="garage-tabs v8-tabs">
+        <div class="garage-card drawer-card v9-drawer">
+          <div class="garage-tabs v9-tabs">
             <button class="g-tab active" data-tab="vehicles">VEHICLES</button>
             <button class="g-tab" data-tab="heroes">HEROES</button>
             <button class="g-tab" data-tab="upgrades">UPGRADES</button>
@@ -355,10 +358,11 @@ export class HUD {
 
       <div class="loading-screen" id="ui-loading">
         <div class="spinner"></div>
-        <div>Loading Showroom…</div>
+        <div>Loading…</div>
       </div>
     `;
 
+    this.hudTopEl = root.querySelector('#ui-hud-top')!;
     this.coinsEl = root.querySelector('#ui-coins')!;
     this.scoreEl = root.querySelector('#ui-score')!;
     this.rankEl = root.querySelector('#ui-rank')!;
@@ -375,6 +379,7 @@ export class HUD {
     this.storyModal = root.querySelector('#ui-story-modal')!;
     this.pauseModal = root.querySelector('#ui-pause-modal')!;
     this.steerToggleBtn = root.querySelector('#btn-steer-toggle')!;
+    this.btnQuality = root.querySelector('#btn-quality')!;
     this.progressFill = root.querySelector('#ui-prog-fill')!;
     this.progressDot = root.querySelector('#ui-prog-dot')!;
     this.nitroFill = root.querySelector('#ui-nitro-fill')!;
@@ -409,12 +414,11 @@ export class HUD {
     this.statBestLbl = root.querySelector('#ui-stat-best-lbl')!;
     this.statCoins = root.querySelector('#ui-stat-coins')!;
     this.statScore = root.querySelector('#ui-stat-score')!;
-    this.btnQuality = root.querySelector('#btn-quality')!;
-    this.soundOnIcon = root.querySelector('#ic-on')!;
-    this.soundOffIcon = root.querySelector('#ic-off')!;
+    this.soundOnIcons = Array.from(root.querySelectorAll('.ic-on'));
+    this.soundOffIcons = Array.from(root.querySelectorAll('.ic-off'));
     this.loadingEl = root.querySelector('#ui-loading')!;
     this.garageModal = root.querySelector('#ui-garage-modal')!;
-    this.garageCashBadge = root.querySelector('#ui-garage-cash')!;
+    this.titleCashEl = root.querySelector('#ui-title-cash')!;
     this.garageModalCash = root.querySelector('#ui-modal-cash')!;
     this.garageBodyEl = root.querySelector('#ui-garage-body')!;
     this.garageTabBtns = Array.from(root.querySelectorAll('.g-tab'));
@@ -433,7 +437,20 @@ export class HUD {
     root.querySelector('#btn-pause-restart')!.addEventListener('click', (e) => { e.stopPropagation(); this.showPauseModal(false); cb.onRestart(); });
     root.querySelector('#btn-pause-home')!.addEventListener('click', (e) => { e.stopPropagation(); this.showPauseModal(false); cb.onHome(); });
     root.querySelector('#btn-mute')!.addEventListener('click', cb.onToggleMute);
-    this.btnQuality.addEventListener('click', cb.onToggleQuality);
+    root.querySelector('#btn-title-mute')!.addEventListener('click', (e) => { e.stopPropagation(); cb.onToggleMute(); });
+    this.btnQuality.addEventListener('click', (e) => { e.stopPropagation(); cb.onToggleQuality(); });
+
+    // Clean Level Stepper (Prev / Next cycling Acts 1..6 + Endless 7)
+    root.querySelector('#btn-lvl-prev')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const prev = (initialLevel <= 1 ? 7 : initialLevel - 1) as LevelId;
+      cb.onSelectLevel(prev);
+    });
+    root.querySelector('#btn-lvl-next')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const next = (initialLevel >= 7 ? 1 : initialLevel + 1) as LevelId;
+      cb.onSelectLevel(next);
+    });
 
     root.querySelector('#btn-horn')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onHorn(); });
     root.querySelector('#btn-slide')!.addEventListener('pointerdown', (e) => { e.stopPropagation(); cb.onSlide(); });
@@ -473,14 +490,6 @@ export class HUD {
       });
     });
 
-    Array.from(root.querySelectorAll('.lvl-pill')).forEach((el) => {
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const id = Number((el as HTMLButtonElement).dataset.level) as LevelId;
-        cb.onSelectLevel(id);
-      });
-    });
-
     this.renderGarage();
     void this.endlessBar;
   }
@@ -512,8 +521,7 @@ export class HUD {
   public setGarageOpen(open: boolean): void {
     this.garageModal.classList.toggle('hidden', !open);
     this.startOverlay.classList.toggle('garage-hidden', open);
-    const hudTop = this.startOverlay.parentElement?.querySelector('.hud-top');
-    hudTop?.classList.toggle('garage-hidden', open);
+    this.hudTopEl.classList.toggle('garage-hidden', open);
     if (open) this.renderGarage();
     this.cb.onGarageToggle(open);
   }
@@ -528,8 +536,8 @@ export class HUD {
 
   public renderGarage(): void {
     const p = this.progression;
-    this.garageCashBadge.textContent = `₹${p.cash.toLocaleString()}`;
-    this.garageModalCash.textContent = `₹${p.cash.toLocaleString()}`;
+    this.titleCashEl.textContent = p.cash.toLocaleString();
+    this.garageModalCash.textContent = p.cash.toLocaleString();
 
     if (this.activeTab === 'vehicles') {
       const liveries = p.selectedVehicle === 'sport_bike'
@@ -545,16 +553,16 @@ export class HUD {
         const equipped = p.selectedVehicle === v.id;
         const canBuy = !unlocked && p.cash >= v.price;
         return `
-          <div class="roster-card v8-rc ${equipped ? 'equipped' : ''}">
-            <div class="rc-top"><span class="rc-accent" style="background:${v.auraColor}"></span><div><strong>${v.name}</strong><small>${v.tag}</small></div></div>
+          <div class="roster-card v9-rc ${equipped ? 'equipped' : ''}">
+            <div class="rc-top"><span class="rc-dot" style="background:${v.auraColor}"></span><div><strong>${v.name}</strong><small>${v.tag}</small></div></div>
             <div class="stat-bars">
               <div><span>SPD</span><i><b style="width:${v.stats.speed * 10}%"></b></i></div>
               <div><span>HND</span><i><b style="width:${v.stats.handling * 10}%"></b></i></div>
               <div><span>JMP</span><i><b style="width:${v.stats.jump * 10}%"></b></i></div>
               <div><span>ARM</span><i><b style="width:${v.stats.armor * 10}%"></b></i></div>
             </div>
-            <button class="buy-btn ${equipped ? 'max' : unlocked || canBuy ? 'can' : ''}" data-veh="${v.id}" ${!unlocked && !canBuy ? 'disabled' : ''}>
-              ${equipped ? 'ACTIVE' : unlocked ? 'EQUIP' : `₹${v.price}`}
+            <button class="v9-card-btn ${equipped ? 'active' : unlocked || canBuy ? 'buy' : 'lock'}" data-veh="${v.id}" ${!unlocked && !canBuy ? 'disabled' : ''}>
+              ${equipped ? 'EQUIPPED' : unlocked ? 'SELECT' : `₹${v.price}`}
             </button>
           </div>
         `;
@@ -583,12 +591,11 @@ export class HUD {
         const equipped = p.selectedHero === h.id;
         const canBuy = !unlocked && p.cash >= h.price;
         return `
-          <div class="roster-card v8-rc ${equipped ? 'equipped' : ''}">
-            <div class="rc-top"><span class="rc-accent" style="background:${h.capeColor}"></span><div><strong>${h.name}</strong><small>${h.archetype}</small></div></div>
-            <div class="hero-perk">${h.perkLabel}</div>
-            <div class="hero-super">${h.superName}</div>
-            <button class="buy-btn ${equipped ? 'max' : unlocked || canBuy ? 'can' : ''}" data-hero="${h.id}" ${!unlocked && !canBuy ? 'disabled' : ''}>
-              ${equipped ? 'ACTIVE' : unlocked ? 'EQUIP' : `₹${h.price}`}
+          <div class="roster-card v9-rc ${equipped ? 'equipped' : ''}">
+            <div class="rc-top"><span class="rc-dot" style="background:${h.capeColor}"></span><div><strong>${h.name}</strong><small>${h.archetype}</small></div></div>
+            <div class="v9-perk">${h.perkLabel}</div>
+            <button class="v9-card-btn ${equipped ? 'active' : unlocked || canBuy ? 'buy' : 'lock'}" data-hero="${h.id}" ${!unlocked && !canBuy ? 'disabled' : ''}>
+              ${equipped ? 'EQUIPPED' : unlocked ? 'SELECT' : `₹${h.price}`}
             </button>
           </div>
         `;
@@ -611,19 +618,18 @@ export class HUD {
           const canBuy = cost !== null && p.cash >= cost;
           const pips = [0, 1, 2, 3].map((i) => `<span class="pip ${i < tier ? 'on' : ''}"></span>`).join('');
           return `
-            <div class="up-card">
+            <div class="up-card v9-up">
               <div class="up-left">
-                <span class="up-icon">${u.icon}</span>
                 <div><strong>${u.name}</strong><small>${u.desc}</small><div class="pip-row">${pips}</div></div>
               </div>
-              <button class="buy-btn ${cost === null ? 'max' : canBuy ? 'can' : ''}" data-up="${u.id}" ${!canBuy ? 'disabled' : ''}>
+              <button class="v9-card-btn sm ${cost === null ? 'active' : canBuy ? 'buy' : 'lock'}" data-up="${u.id}" ${!canBuy ? 'disabled' : ''}>
                 ${cost === null ? 'MAX' : `₹${cost}`}
               </button>
             </div>
           `;
         }).join('')}
       </div>
-      <div class="missions-head">ACTIVE MISSIONS <span>AUTO-PAY</span></div>
+      <div class="missions-head">MISSIONS <span>AUTO-PAY</span></div>
       <div class="mission-list">
         ${p.missions.map((m) => {
           const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
@@ -646,8 +652,8 @@ export class HUD {
   }
 
   public syncCash(): void {
-    const txt = `₹${this.progression.cash.toLocaleString()}`;
-    this.garageCashBadge.textContent = txt;
+    const txt = this.progression.cash.toLocaleString();
+    this.titleCashEl.textContent = txt;
     this.garageModalCash.textContent = txt;
   }
 
@@ -656,13 +662,12 @@ export class HUD {
   }
 
   public setMuted(muted: boolean): void {
-    this.soundOnIcon.style.display = muted ? 'none' : 'block';
-    this.soundOffIcon.style.display = muted ? 'block' : 'none';
+    this.soundOnIcons.forEach((el) => { el.style.display = muted ? 'none' : 'block'; });
+    this.soundOffIcons.forEach((el) => { el.style.display = muted ? 'block' : 'none'; });
   }
 
   public setQuality(mode: QualityMode): void {
-    this.btnQuality.textContent = mode.toUpperCase();
-    this.btnQuality.classList.toggle('ultra', mode === 'ultra' || mode === 'auto');
+    this.btnQuality.textContent = `GFX: ${mode.toUpperCase()}`;
   }
 
   public setBest(bestVal: number, bestScore: number, isEndless = false): void {
@@ -677,9 +682,8 @@ export class HUD {
     }
   }
 
-  public setBiome(label: string, timeLabel: string): void {
-    const next = `${label} • ${timeLabel}`;
-    if (this.biomeEl.textContent !== next) this.biomeEl.textContent = next;
+  public setBiome(label: string, _timeLabel: string): void {
+    if (this.biomeEl.textContent !== label) this.biomeEl.textContent = label;
   }
 
   public setEndlessStats(hearts: number, maxHearts: number, lap: number, distKm: number): void {
@@ -695,7 +699,7 @@ export class HUD {
       this.bossNameEl.textContent = name;
       this.bossFillEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
       this.bossWrap.classList.toggle('weak-spot', weakSpot);
-      this.bossSubEl.textContent = weakSpot ? 'STRIKE NOW!' : 'BOSS';
+      this.bossSubEl.textContent = weakSpot ? 'HIT NOW' : 'BOSS';
     } else {
       this.bossWrap.classList.remove('weak-spot');
     }
@@ -713,7 +717,7 @@ export class HUD {
   public setSuperPct(pct: number): void {
     const p = Math.max(0, Math.min(100, Math.round(pct)));
     const lbl = this.btnSuper.querySelector('#ui-super-pct');
-    if (lbl) lbl.textContent = p >= 100 ? 'GO!' : `${p}%`;
+    if (lbl) lbl.textContent = p >= 100 ? 'GO' : `${p}%`;
     const offset = this.superCircumference * (1 - p / 100);
     this.superArc.style.strokeDashoffset = offset.toFixed(1);
     this.btnSuper.classList.toggle('ready', p >= 100);
@@ -752,19 +756,19 @@ export class HUD {
   public setScoreRank(score: number, rank: 'D' | 'C' | 'B' | 'A' | 'S'): void {
     this.scoreEl.textContent = Math.floor(score).toLocaleString();
     this.rankEl.textContent = rank;
-    this.rankEl.className = `rank-tag r-${rank.toLowerCase()}`;
+    this.rankEl.className = `v9-rank r-${rank.toLowerCase()}`;
   }
 
   public showToast(msg: string, kind: 'boost' | 'checkpoint' | 'crash' | 'bonus' | 'water' | 'biome' | 'boss', duration = 1.0): void {
     this.toastEl.textContent = msg;
-    this.toastEl.className = `toast v8-toast show ${kind}`;
+    this.toastEl.className = `toast v9-toast show ${kind}`;
     this.toastTimer = duration;
   }
 
   public tickToast(dt: number): void {
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
-      if (this.toastTimer <= 0) this.toastEl.className = 'toast v8-toast';
+      if (this.toastTimer <= 0) this.toastEl.className = 'toast v9-toast';
     }
     if (this.storyTimer > 0) {
       this.storyTimer -= dt;
@@ -775,6 +779,8 @@ export class HUD {
   public setMode(mode: 'title' | 'playing' | 'crashed' | 'finished'): void {
     this.startOverlay.classList.toggle('hidden', mode !== 'title');
     this.finishOverlay.classList.toggle('hidden', mode !== 'finished');
+    // Hide gameplay top HUD completely on Title & Finish screens for a pure real-game feel!
+    this.hudTopEl.classList.toggle('hud-hidden', mode === 'title' || mode === 'finished');
     if (mode === 'playing') {
       this.garageModal.classList.add('hidden');
       this.pauseModal.classList.add('hidden');
@@ -791,7 +797,7 @@ export class HUD {
     this.coinsEl.textContent = '0';
     this.scoreEl.textContent = '0';
     this.rankEl.textContent = 'D';
-    this.rankEl.className = 'rank-tag r-d';
+    this.rankEl.className = 'v9-rank r-d';
     this.progressFill.style.width = '0%';
     this.progressDot.style.left = '0%';
     this.nitroFill.style.width = '0%';
@@ -827,19 +833,19 @@ export class HUD {
     isNewBest: boolean, coins: number, stars: number, cashEarned: number,
     isEndless = false, lap = 1, bossKO = false
   ): void {
-    this.finishBadge.textContent = isEndless ? `Endless · Lap ${lap}` : bossKO ? 'Villain Defeated!' : 'Act Complete';
+    this.finishBadge.textContent = isEndless ? `ENDLESS · LAP ${lap}` : bossKO ? 'BOSS DEFEATED' : 'STAGE CLEAR';
     if (isEndless) {
       this.finishHeading.textContent = 'HIGHWAY LEGEND';
       this.finishTime.textContent = `${(timeOrDist / 1000).toFixed(2)} KM`;
       this.statBest.textContent = `${(bestTimeOrDist / 1000).toFixed(2)} KM`;
-      this.statBestLbl.textContent = 'Best Dist';
+      this.statBestLbl.textContent = 'BEST';
     } else {
       this.finishTime.textContent = `${timeOrDist.toFixed(2)}s`;
       this.statBest.textContent = `${bestTimeOrDist.toFixed(1)}s`;
-      this.statBestLbl.textContent = 'Best Time';
+      this.statBestLbl.textContent = 'BEST';
       this.finishStarsEl.querySelectorAll('.star').forEach((s, i) => s.classList.toggle('lit', i < stars));
     }
-    this.finishCashEl.textContent = `+₹${Math.floor(cashEarned).toLocaleString()} Earned`;
+    this.finishCashEl.textContent = `+₹${Math.floor(cashEarned).toLocaleString()}`;
     this.statScore.textContent = Math.floor(score).toLocaleString();
     this.statCoins.textContent = String(coins);
     this.newBest.style.display = isNewBest ? 'inline-block' : 'none';

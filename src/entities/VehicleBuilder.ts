@@ -362,34 +362,41 @@ export function buildHeroRig(id: HeroId, _livery: BikeLiveryId): HeroRigResult {
   bodyGroup.rotation.x = 0.58;
   group.add(bodyGroup);
 
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.26), matTorso);
-  chest.position.set(0, 0.14, 0); chest.castShadow = true; bodyGroup.add(chest);
-  const abs = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.22), matDark);
-  abs.position.set(0, -0.14, 0.01); bodyGroup.add(abs);
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.075, 0.25), matStripe);
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.205, 0.26, 10, 16), matTorso);
+  chest.scale.set(1.16, 1.0, 0.72);
+  chest.position.set(0, 0.12, 0); chest.castShadow = true; bodyGroup.add(chest);
+  const abs = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.155, 0.24, 14), matDark);
+  abs.scale.set(1.06, 1.0, 0.78);
+  abs.position.set(0, -0.15, 0.01); bodyGroup.add(abs);
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.028, 6, 18), matStripe);
+  belt.rotation.x = Math.PI / 2; belt.scale.set(1.08, 0.8, 1.0);
   belt.position.set(0, -0.25, 0.01); bodyGroup.add(belt);
 
-  // Layered chest & back armor plates
-  const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.09), matShoulder);
-  backPlate.position.set(0, 0.14, 0.15); backPlate.castShadow = true; bodyGroup.add(backPlate);
-  // Glowing spine LED strip on back
-  const spineStrip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.28, 0.03), matGlow);
-  spineStrip.position.set(0, 0.14, 0.205); bodyGroup.add(spineStrip);
-  // Chest bevel plates
-  [-0.12, 0.12].forEach((px) => {
-    const pec = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.06), matShoulder);
-    pec.position.set(px, 0.21, -0.13); bodyGroup.add(pec);
+  // Sleek contoured spine & back armor shell
+  const backPlate = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.2, 8, 12), matShoulder);
+  backPlate.scale.set(1.08, 1.0, 0.42);
+  backPlate.position.set(0, 0.13, 0.135); backPlate.castShadow = true; bodyGroup.add(backPlate);
+  // Crisp spine LED strip
+  const spineStrip = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.22, 4, 8), matGlow);
+  spineStrip.position.set(0, 0.13, 0.195); bodyGroup.add(spineStrip);
+  // Contoured pectoral armor plates
+  [-0.1, 0.1].forEach((px) => {
+    const pec = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), matShoulder);
+    pec.scale.set(1.0, 0.82, 0.45);
+    pec.position.set(px, 0.19, -0.12); bodyGroup.add(pec);
   });
 
-  // Angular sculpted shoulder pauldrons (replaces round balls!)
-  [-0.27, 0.27].forEach((sx) => {
-    const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.22), matShoulder);
-    pauldron.position.set(sx, 0.26, -0.02);
-    pauldron.rotation.z = sx > 0 ? -0.32 : 0.32;
+  // Contoured racing shoulder pauldrons
+  [-0.255, 0.255].forEach((sx) => {
+    const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.108, 14, 12), matShoulder);
+    pauldron.scale.set(1.0, 0.88, 1.15);
+    pauldron.position.set(sx, 0.23, -0.02);
+    pauldron.rotation.z = sx > 0 ? -0.35 : 0.35;
     pauldron.castShadow = true; bodyGroup.add(pauldron);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.032, 0.23), matGlow);
-    trim.position.set(sx, 0.22, -0.02);
-    trim.rotation.z = sx > 0 ? -0.32 : 0.32;
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.014, 6, 16), matGlow);
+    trim.position.set(sx, 0.20, -0.02);
+    trim.rotation.x = Math.PI / 2;
+    trim.rotation.y = sx > 0 ? -0.35 : 0.35;
     bodyGroup.add(trim);
   });
 
@@ -419,31 +426,44 @@ export function buildHeroRig(id: HeroId, _livery: BikeLiveryId): HeroRigResult {
     bodyGroup.add(sGroup);
   }
 
-  // Sculpted Aero Racing / Superhero Helmet!
+  // Sculpted Smooth MotoGP Racing / Superhero Helmet (clean from all 360° angles!)
   const helmGroup = new THREE.Group();
-  helmGroup.position.set(0, 0.88, -0.28);
+  helmGroup.position.set(0, 0.87, -0.27);
   group.add(helmGroup);
 
-  const shell = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.29, 0.36), matHelm);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.205, 24, 18), matHelm);
+  shell.scale.set(0.92, 0.96, 1.12);
   shell.castShadow = true; helmGroup.add(shell);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.34, 16), matHelm);
-  crown.rotation.x = Math.PI / 2; crown.position.y = 0.08; helmGroup.add(crown);
-  // Aero rear ducktail fin
-  const rearFin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.2), matShoulder);
-  rearFin.position.set(0, 0.14, 0.19); rearFin.rotation.x = -0.35; helmGroup.add(rearFin);
-  // Wrap-around glossy dark visor
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.325, 0.115, 0.18), matVisor);
-  visor.position.set(0, 0.02, -0.11); helmGroup.add(visor);
-  // Center crest mohawk stripe
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.06, 0.38), matStripe);
-  crest.position.set(0, 0.21, 0.01); helmGroup.add(crest);
-  // Glowing visor brow accent
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.026, 0.04), matGlow);
-  brow.position.set(0, 0.09, -0.19); helmGroup.add(brow);
-  // Side ear armor pods
-  [-0.165, 0.165].forEach((ex) => {
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.16), matDark);
-    pod.position.set(ex, 0.0, 0.02); helmGroup.add(pod);
+  // Sculpted chin guard tapering forward
+  const chin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.16, 14), matHelm);
+  chin.rotation.x = Math.PI / 2 - 0.18;
+  chin.scale.set(1.18, 1.0, 0.72);
+  chin.position.set(0, -0.095, -0.155);
+  helmGroup.add(chin);
+  // Curved wrap-around glossy dark visor
+  const visor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.202, 22, 12, Math.PI * 0.5 + 0.62, Math.PI * 0.76, Math.PI * 0.34, Math.PI * 0.28),
+    matVisor
+  );
+  visor.scale.set(0.95, 0.96, 1.15);
+  visor.rotation.y = Math.PI * 0.5;
+  helmGroup.add(visor);
+  // Sleek tapered aero rear ducktail spoiler
+  const rearFin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.18), matShoulder);
+  rearFin.position.set(0, 0.095, 0.2); rearFin.rotation.x = -0.32; helmGroup.add(rearFin);
+  // Smooth center racing crest stripe
+  const crest = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.022, 6, 20, Math.PI * 0.72), matStripe);
+  crest.rotation.y = Math.PI / 2; crest.rotation.z = Math.PI * 0.16;
+  crest.scale.set(1.1, 0.98, 1.0);
+  crest.position.set(0, 0.015, 0.0);
+  helmGroup.add(crest);
+  // Subtle forehead vent accent
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.05), matGlow);
+  brow.position.set(0, 0.115, -0.175); helmGroup.add(brow);
+  // Low-profile aerodynamic ear pods
+  [-0.178, 0.178].forEach((ex) => {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.048, 0.036, 12), matDark);
+    pod.rotation.z = Math.PI / 2; pod.position.set(ex, -0.01, 0.01); helmGroup.add(pod);
   });
 
   if (hasWebLenses) {
