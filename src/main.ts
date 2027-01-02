@@ -1559,15 +1559,16 @@ async function bootstrap(): Promise<void> {
       particles.rainfall.visible = false;
       trail.mesh.visible = false;
 
-      // Stand hero + vehicle majestically on the glowing LED turntable pedestal!
-      player.root.position.set(0, 0.23, 0);
+      // Stand hero + vehicle cleanly flush on top of the glowing LED turntable pedestal (zero tire clip!)
+      player.root.position.set(0, 0.248, 0);
       player.root.rotation.set(0, -garageYaw, 0);
-      player.setHeadlightStrength(0.9);
+      player.visual.rotation.set(0, 0, 0);
+      player.setHeadlightStrength(0.85);
       player.updatePose(frameDt, 0, 0, 0, 0, 0, true, elapsed, false, 0, false);
 
       // Frame hero + vehicle + full LED turntable with generous headroom above the drawer
-      camera.position.set(0, 2.25, 6.25);
-      camera.lookAt(0, 0.35, 0);
+      camera.position.set(0, 2.22, 6.35);
+      camera.lookAt(0, 0.45, 0);
       if (Math.abs(camera.fov - 46) > 0.1) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, 46, 1 - Math.exp(-8 * rawDt));
         camera.updateProjectionMatrix();

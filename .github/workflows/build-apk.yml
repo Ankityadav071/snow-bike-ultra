@@ -60,23 +60,24 @@ jobs:
           path: dist-android/dilli-to-himalaya-heroes.apk
           retention-days: 90
 
-      - name: Publish GitHub Release v10.0 with APK
+      - name: Publish GitHub Release v11.0 with APK
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v10.0' }}
-          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v10.0' }} (Android APK)"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v11.0' }}
+          name: "Dilli to Himalaya: Heroes ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v11.0' }} (Android APK)"
           body: |
-            Signed offline Android APK (`com.dillitohimalaya.heroes` v10.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
+            Signed offline Android APK (`com.dillitohimalaya.heroes` v11.0, Android 8.0+ / SDK 26–35, v2+v3 signed, zero internet permissions).
 
             **Download:** Tap `dilli-to-himalaya-heroes.apk` below, open it on your Android phone, allow **Install unknown apps**, and install!
 
-            **What's New in v10.0:**
-            - **Bright Clean Mobile UI/UX:** Open-world `TAP TO PLAY`, bold rounded locally-bundled font (zero CDN!), floating side icon chips (`ACT`, `STORY`, `GARAGE`, `GOALS`).
-            - **3-Card Home Upgrade Dock:** Glossy 3D-rendered upgrade thumbnails (`ENGINE`, `MAGNET`, `NITRO` + `ARMOR` inside Garage) with progress pips & instant upgrade buttons!
-            - **Compact 4-Circle Settings Modal:** Independent toggles for **GFX/Battery**, **Vibrate/Haptics**, **Music**, and **SFX**, plus `STEER: DRAG | LANE`!
-            - **Ultra-Minimal Curved `%` Arc HUD:** Clean top progress arc keeping the highway open during runs.
-            - **Wet PBR Graphics Pass:** Clearcoat Fresnel wet roads & ripple-normal mirror puddles, dramatic sunlit cloud skybox reflections, enclosed curved wet concrete tunnels with warm LED strips & rubble piles, and glossy dual-edge wet/snow wake trails!
+            **What's Fixed & Upgraded in v11.0:**
+            - **Solid Concrete Wet Tunnel Vault:** Rebuilt tunnels using 16 solid thick dark-concrete arch slabs with bold portal collars, glowing warm LEDs, and amber side chevrons (no hollow gaps!). Separated Delhi highway gantry sign so the tunnel portal frames cleanly.
+            - **Crisp Dark Highway Tarmac & Soft Shadows:** Eliminated foil-like asphalt glare and sharp rectangular building shadow cuts (`shadow.radius = 3.2`, tuned clearcoat & normalScale).
+            - **Realistic Dark Mirror Puddles:** Replaced milky grey puddle stickers with deep dark slate rain-slicked water surfaces & concentric ripples.
+            - **Embossed `₹` Gold Coins:** Upgraded flat coins to beveled metallic gold medallions with embossed `₹` face texture and brighter ground halos.
+            - **Sculpted Full-Face MotoGP Helmet & Flush Pauldrons:** Removed snout-like chin cylinder, aligned mirrored wrap-around visor straight forward (`-Z`), added neck collar, and tucked shoulder armor flush.
+            - **Agni R1 Nose Fairing & Showroom Grounding:** Replaced boxy front wedge with sculpted extruded fairing, curved smoked bubble windscreen, carbon front fender, and triple-clamp bridges. Fixed Showroom tire grounding on the turntable plinth!
             - **Live Web Preview:** https://snow-bike-ultra.vercel.app
           files: dist-android/dilli-to-himalaya-heroes.apk
           make_latest: "true"

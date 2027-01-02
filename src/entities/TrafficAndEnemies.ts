@@ -1,31 +1,68 @@
 import * as THREE from 'three';
 
 export function createGoldCoinRefs() {
-  const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.09, 16);
-  coinGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.TorusGeometry(0.4, 0.045, 6, 18);
-  rimGeo.rotateY(Math.PI / 2);
-  const matGold = new THREE.MeshPhysicalMaterial({
-    color: '#ffd43b',
-    emissive: '#b87608',
-    emissiveIntensity: 0.45,
-    roughness: 0.16,
-    metalness: 0.94,
+  const coinGeo = new THREE.CylinderGeometry(0.43, 0.43, 0.11, 20);
+  coinGeo.rotateX(Math.PI / 2);
+  const rimGeo = new THREE.TorusGeometry(0.42, 0.055, 8, 22);
+
+  // Crisp embossed gold ₹ medallion face texture
+  const fc = document.createElement('canvas'); fc.width = 128; fc.height = 128;
+  const fctx = fc.getContext('2d')!;
+  const fg = fctx.createRadialGradient(54, 46, 8, 64, 64, 64);
+  fg.addColorStop(0.0, '#fff3a0');
+  fg.addColorStop(0.45, '#ffd426');
+  fg.addColorStop(0.82, '#e69600');
+  fg.addColorStop(1.0, '#a65e00');
+  fctx.fillStyle = fg;
+  fctx.fillRect(0, 0, 128, 128);
+  fctx.strokeStyle = '#995500';
+  fctx.lineWidth = 6;
+  fctx.beginPath(); fctx.arc(64, 64, 48, 0, Math.PI * 2); fctx.stroke();
+  fctx.strokeStyle = '#fff5b8';
+  fctx.lineWidth = 3;
+  fctx.beginPath(); fctx.arc(64, 64, 43, 0, Math.PI * 2); fctx.stroke();
+  fctx.fillStyle = '#733b00';
+  fctx.font = '900 58px sans-serif';
+  fctx.textAlign = 'center'; fctx.textBaseline = 'middle';
+  fctx.fillText('₹', 64, 68);
+  fctx.fillStyle = '#ffe975';
+  fctx.fillText('₹', 62, 65);
+  const faceTex = new THREE.CanvasTexture(fc);
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+
+  const matRim = new THREE.MeshPhysicalMaterial({
+    color: '#ffd226',
+    emissive: '#c47b00',
+    emissiveIntensity: 0.55,
+    roughness: 0.14,
+    metalness: 0.88,
     clearcoat: 1.0,
-    envMapIntensity: 2.1
+    envMapIntensity: 1.8
   });
+  const matFace = new THREE.MeshPhysicalMaterial({
+    map: faceTex,
+    color: '#fff4c2',
+    emissive: '#b87200',
+    emissiveIntensity: 0.62,
+    roughness: 0.18,
+    metalness: 0.62,
+    clearcoat: 1.0,
+    envMapIntensity: 1.4
+  });
+
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const ctx = c.getContext('2d')!;
   const rg = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  rg.addColorStop(0.0, 'rgba(255, 224, 96, 0.72)');
-  rg.addColorStop(0.55, 'rgba(255, 192, 42, 0.22)');
+  rg.addColorStop(0.0, 'rgba(255, 224, 96, 0.88)');
+  rg.addColorStop(0.55, 'rgba(255, 192, 42, 0.34)');
   rg.addColorStop(1.0, 'rgba(0,0,0,0)');
   ctx.fillStyle = rg; ctx.fillRect(0, 0, 64, 64);
-  const matGlow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
-  const glowGeo = new THREE.PlaneGeometry(1.1, 1.1);
+  const matGlow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glowGeo = new THREE.PlaneGeometry(1.25, 1.25);
   return () => {
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(coinGeo, matGold), new THREE.Mesh(rimGeo, matGold));
+    // CylinderGeometry material array: [side, topCap, bottomCap]
+    g.add(new THREE.Mesh(coinGeo, [matRim, matFace, matFace]), new THREE.Mesh(rimGeo, matRim));
     const halo = new THREE.Mesh(glowGeo, matGlow); halo.rotation.x = -Math.PI / 2; halo.position.y = -0.45; g.add(halo);
     return g;
   };
@@ -315,17 +352,17 @@ export function createWetPuddle(): THREE.Mesh {
     normTex.colorSpace = THREE.NoColorSpace;
 
     cachedPuddleMat = new THREE.MeshPhysicalMaterial({
-      color: '#1b2c3d',
+      color: '#0a1728',
       alphaMap: alphaTex,
       normalMap: normTex,
-      normalScale: new THREE.Vector2(0.28, 0.28),
+      normalScale: new THREE.Vector2(0.18, 0.18),
       transparent: true,
-      opacity: 0.78,
-      roughness: 0.04,
-      metalness: 0.34,
+      opacity: 0.62,
+      roughness: 0.08,
+      metalness: 0.42,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 2.8,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.15,
       depthWrite: false
     });
   }

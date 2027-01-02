@@ -91,13 +91,14 @@ export function createRenderPipeline(
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 8;
   sunLight.shadow.camera.far = 165;
-  const sd = 36;
+  const sd = 48;
   sunLight.shadow.camera.left = -sd;
   sunLight.shadow.camera.right = sd;
   sunLight.shadow.camera.top = sd;
   sunLight.shadow.camera.bottom = -sd;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.03;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.04;
+  sunLight.shadow.radius = 3.2;
   scene.add(sunLight);
   scene.add(sunLight.target);
 

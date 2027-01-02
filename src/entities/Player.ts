@@ -117,8 +117,8 @@ export class PlayerRig {
       const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, 0.044, 8, false), matAlloy);
       arm.castShadow = true; this.bikeBody.add(arm);
     });
-    const hugger = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.3, 14, 1, true, -0.7, 1.4), matCarbon);
-    hugger.rotation.z = Math.PI / 2; hugger.rotation.y = Math.PI / 2; hugger.position.set(0, 0.46, 0.88); this.bikeBody.add(hugger);
+    const hugger = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.3, 14, 1, true, Math.PI * 0.5 - 0.82, 1.5), matCarbon);
+    hugger.rotation.z = Math.PI / 2; hugger.position.set(0, this.rearRadius, 0.88); this.bikeBody.add(hugger);
     const monoShock = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.38, 10), matCaliper);
     monoShock.position.set(0, 0.7, 0.36); monoShock.rotation.x = 0.52; this.bikeBody.add(monoShock);
 
@@ -208,19 +208,45 @@ export class PlayerRig {
       const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.024, 0.42, 10), matChrome);
       lower.position.set(fx, -0.46, -0.26); lower.rotation.x = -0.36; this.frontFork.add(lower);
     });
-    const noseCowl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.34), this.matBody);
-    noseCowl.position.set(0, 0.06, -0.26); noseCowl.rotation.x = 0.22; noseCowl.castShadow = true; this.frontFork.add(noseCowl);
-    const noseBeak = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.26, 4), this.matBody);
-    noseBeak.rotation.x = -Math.PI / 2 + 0.18; noseBeak.rotation.y = Math.PI / 4;
-    noseBeak.scale.set(1.2, 1.0, 0.65); noseBeak.position.set(0, 0.02, -0.48); this.frontFork.add(noseBeak);
-    [-0.095, 0.095].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.05), matHeadlight);
-      hl.position.set(lx, 0.05, -0.44); hl.rotation.z = lx > 0 ? 0.18 : -0.18; this.frontFork.add(hl);
-      const drl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.022, 0.04), matDrl);
-      drl.position.set(lx, 0.1, -0.43); drl.rotation.z = lx > 0 ? 0.26 : -0.26; this.frontFork.add(drl);
+    // Triple-clamp upper & lower fork bridges
+    [-0.02, -0.22].forEach((cy) => {
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.042, 0.12), matCarbon);
+      clamp.position.set(0, cy, cy < -0.1 ? -0.18 : -0.1); this.frontFork.add(clamp);
     });
-    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.04), matVisor);
-    screen.position.set(0, 0.24, -0.18); screen.rotation.x = -0.62; this.frontFork.add(screen);
+    // Sleek sculpted MotoGP extruded nose cowl fairing (zero boxy block!)
+    const cowlShape = new THREE.Shape();
+    cowlShape.moveTo(0.02, 0.02);
+    cowlShape.lineTo(-0.34, 0.16);
+    cowlShape.quadraticCurveTo(-0.56, 0.08, -0.58, -0.06);
+    cowlShape.lineTo(-0.36, -0.15);
+    cowlShape.lineTo(-0.04, -0.08);
+    cowlShape.closePath();
+    const cowlGeo = new THREE.ExtrudeGeometry(cowlShape, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 3 });
+    cowlGeo.rotateY(-Math.PI / 2); cowlGeo.translate(0.15, 0.04, 0);
+    const noseCowl = new THREE.Mesh(cowlGeo, this.matBody);
+    noseCowl.castShadow = true; this.frontFork.add(noseCowl);
+
+    // Dual recessed projector LED headlights & angled DRL brows
+    [-0.095, 0.095].forEach((lx) => {
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 8), matHeadlight);
+      hl.scale.set(1.3, 0.72, 0.55);
+      hl.position.set(lx, 0.03, -0.56); this.frontFork.add(hl);
+      const drl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 0.03), matDrl);
+      drl.position.set(lx, 0.095, -0.54); drl.rotation.z = lx > 0 ? 0.28 : -0.28; this.frontFork.add(drl);
+    });
+
+    // Curved smoked racing bubble windscreen
+    const screenGeo = new THREE.CylinderGeometry(0.24, 0.27, 0.32, 16, 1, true, Math.PI * 0.72, Math.PI * 0.56);
+    const screen = new THREE.Mesh(screenGeo, matVisor);
+    screen.rotation.x = -0.68;
+    screen.position.set(0, 0.25, -0.14);
+    this.frontFork.add(screen);
+
+    // Sleek carbon front wheel mudguard hugging the TOP arc of the front tire
+    const fFender = new THREE.Mesh(new THREE.CylinderGeometry(0.465, 0.465, 0.22, 16, 1, true, Math.PI * 0.5 - 0.78, 1.56), matCarbon);
+    fFender.rotation.z = Math.PI / 2;
+    fFender.position.set(0, -0.7, -0.34); this.frontFork.add(fFender);
+
     const barCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.46, 0.22, 0.08), new THREE.Vector3(-0.22, 0.26, -0.02),
       new THREE.Vector3(0.22, 0.26, -0.02), new THREE.Vector3(0.46, 0.22, 0.08)

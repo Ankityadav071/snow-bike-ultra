@@ -1395,15 +1395,15 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     return c;
   };
 
-  // Real-world PBR wet-reflective road materials with tuned clearcoat Fresnel tarmac!
+  // Real-world PBR wet-slicked highway tarmac (zero tin-foil glare, rich asphalt contrast!)
   const roadRough = prepTex(textures.roadRoughWet, false, 1, 1, true);
-  const matDelhiRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.delhiAsphaltAlbedo, true), normalMap: prepTex(textures.delhiAsphaltNormal, false), normalScale: new THREE.Vector2(0.18, 0.18), roughnessMap: roadRough, roughness: 0.78, metalness: 0.08, clearcoat: 0.56, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.22, envMapIntensity: 1.15 });
-  const matFarmRoad = new THREE.MeshStandardMaterial({ map: prepTex(textures.farmRoadAlbedo, true), normalMap: prepTex(textures.farmRoadNormal, false), normalScale: new THREE.Vector2(0.24, 0.24), roughness: 0.9, metalness: 0.03 });
-  const matTempleRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.templeStoneAlbedo, true, 1, 1, false), normalMap: prepTex(textures.templeStoneNormal, false, 1, 1, false), normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.74, metalness: 0.06, clearcoat: 0.3, clearcoatRoughness: 0.4, envMapIntensity: 1.1 });
-  const matMountainRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.mountainRoadAlbedo, true), normalMap: prepTex(textures.mountainRoadNormal, false), normalScale: new THREE.Vector2(0.24, 0.24), roughnessMap: roadRough, roughness: 0.64, metalness: 0.14, clearcoat: 0.76, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.16, envMapIntensity: 1.45 });
-  const matDesertRoad = new THREE.MeshStandardMaterial({ map: prepTex(textures.desertRoadAlbedo, true), normalMap: prepTex(textures.desertRoadNormal, false), normalScale: new THREE.Vector2(0.28, 0.28), roughness: 0.9, metalness: 0.03 });
-  const matCoastalRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.coastalRoadAlbedo, true), normalMap: prepTex(textures.coastalRoadNormal, false), normalScale: new THREE.Vector2(0.2, 0.2), roughnessMap: roadRough, roughness: 0.68, metalness: 0.1, clearcoat: 0.64, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.2, envMapIntensity: 1.3 });
-  const matMonsoonRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.monsoonRoadAlbedo, true), normalMap: prepTex(textures.monsoonRoadNormal, false), normalScale: new THREE.Vector2(0.26, 0.26), roughnessMap: roadRough, roughness: 0.3, metalness: 0.24, clearcoat: 0.95, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.09, envMapIntensity: 1.8 });
+  const matDelhiRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.delhiAsphaltAlbedo, true), color: '#c4cad4', normalMap: prepTex(textures.delhiAsphaltNormal, false), normalScale: new THREE.Vector2(0.11, 0.11), roughnessMap: roadRough, roughness: 0.84, metalness: 0.06, clearcoat: 0.34, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.34, envMapIntensity: 0.92 });
+  const matFarmRoad = new THREE.MeshStandardMaterial({ map: prepTex(textures.farmRoadAlbedo, true), normalMap: prepTex(textures.farmRoadNormal, false), normalScale: new THREE.Vector2(0.18, 0.18), roughness: 0.9, metalness: 0.03 });
+  const matTempleRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.templeStoneAlbedo, true, 1, 1, false), normalMap: prepTex(textures.templeStoneNormal, false, 1, 1, false), normalScale: new THREE.Vector2(0.32, 0.32), roughness: 0.78, metalness: 0.05, clearcoat: 0.22, clearcoatRoughness: 0.45, envMapIntensity: 0.95 });
+  const matMountainRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.mountainRoadAlbedo, true), color: '#bec6d0', normalMap: prepTex(textures.mountainRoadNormal, false), normalScale: new THREE.Vector2(0.16, 0.16), roughnessMap: roadRough, roughness: 0.72, metalness: 0.1, clearcoat: 0.52, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.26, envMapIntensity: 1.15 });
+  const matDesertRoad = new THREE.MeshStandardMaterial({ map: prepTex(textures.desertRoadAlbedo, true), normalMap: prepTex(textures.desertRoadNormal, false), normalScale: new THREE.Vector2(0.22, 0.22), roughness: 0.9, metalness: 0.03 });
+  const matCoastalRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.coastalRoadAlbedo, true), normalMap: prepTex(textures.coastalRoadNormal, false), normalScale: new THREE.Vector2(0.14, 0.14), roughnessMap: roadRough, roughness: 0.76, metalness: 0.08, clearcoat: 0.44, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.28, envMapIntensity: 1.05 });
+  const matMonsoonRoad = new THREE.MeshPhysicalMaterial({ map: prepTex(textures.monsoonRoadAlbedo, true), color: '#9eb0c4', normalMap: prepTex(textures.monsoonRoadNormal, false), normalScale: new THREE.Vector2(0.18, 0.18), roughnessMap: roadRough, roughness: 0.36, metalness: 0.2, clearcoat: 0.85, clearcoatRoughnessMap: roadRough, clearcoatRoughness: 0.14, envMapIntensity: 1.5 });
   const matSnowRoad = createSnowMaterial({ albedo: prepTex(textures.snowAlbedo, true, 2, 1, false), normal: prepTex(textures.snowNormal, false, 2, 1, false), rough: prepTex(textures.snowRough, false, 2, 1, false), sunDir, tint: '#e8f1fa', normalScale: 0.68, sparkleStrength: 1.25 });
 
   // Shared props/terrain materials
@@ -1692,66 +1692,71 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     spline.place(gg, s, 0, 0); group.add(gg);
   };
 
-  const matTunnelWall = new THREE.MeshPhysicalMaterial({
-    map: textures.rockAlbedo,
-    normalMap: textures.rockNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    color: '#4b5563',
-    roughness: 0.28,
-    metalness: 0.14,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.2,
-    side: THREE.DoubleSide
+  const matTunnelWall = new THREE.MeshStandardMaterial({
+    color: '#252c37',
+    roughness: 0.42,
+    metalness: 0.16,
+    envMapIntensity: 0.55
   });
-  const matTunnelRim = new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.65, metalness: 0.2 });
-  const matTunnelLed = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.85, 0.95) });
-  const matTunnelChev = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.35, 0.2) });
-  const matRubbleStone = new THREE.MeshStandardMaterial({ map: textures.rockAlbedo, normalMap: textures.rockNormal, color: '#8a8680', roughness: 0.88 });
+  const matTunnelInner = new THREE.MeshStandardMaterial({
+    color: '#1b222c',
+    roughness: 0.34,
+    metalness: 0.2,
+    envMapIntensity: 0.45
+  });
+  const matTunnelRim = new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.58, metalness: 0.25 });
+  const matTunnelLed = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.0, 1.05) });
+  const matTunnelChev = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 1.45, 0.2) });
+  const matRubbleStone = new THREE.MeshStandardMaterial({ map: textures.rockAlbedo, normalMap: textures.rockNormal, color: '#827e78', roughness: 0.88 });
 
   const addWetTunnel = (centerS: number, length = 34) => {
     const tg = new THREE.Group();
-    const innerR = hw + 1.38;
-    const outerR = hw + 2.15;
-    const archShape = new THREE.Shape();
-    archShape.absarc(0, 0, outerR, 0, Math.PI, false);
-    archShape.absarc(0, 0, innerR, Math.PI, 0, true);
-    archShape.closePath();
-    const archGeo = new THREE.ExtrudeGeometry(archShape, {
-      depth: length,
-      bevelEnabled: false,
-      curveSegments: 24
-    });
-    archGeo.translate(0, -0.3, -length * 0.5);
-    const arch = new THREE.Mesh(archGeo, matTunnelWall);
-    arch.receiveShadow = true;
-    arch.castShadow = true;
-    tg.add(arch);
-    const radius = innerR + 0.1;
+    const innerR = hw + 1.42;
+    const panelCount = 16;
+    const arcStep = Math.PI / panelCount;
+    const panelW = (innerR * arcStep) * 1.18;
+    const panelGeo = new THREE.BoxGeometry(panelW, 0.72, length);
+    // Solid thick concrete vault slabs wrapping smoothly 0 -> PI around the highway
+    for (let i = 0; i < panelCount; i++) {
+      const ang = (i + 0.5) * arcStep;
+      const slab = new THREE.Mesh(panelGeo, i % 2 === 0 ? matTunnelWall : matTunnelInner);
+      slab.position.set(Math.cos(ang) * (innerR + 0.34), Math.sin(ang) * (innerR + 0.34) - 0.15, 0);
+      slab.rotation.z = ang - Math.PI / 2;
+      slab.castShadow = true;
+      slab.receiveShadow = true;
+      tg.add(slab);
+    }
 
-    // Thick structural portal rings & concrete ribs
+    // Thick structural portal rings & concrete inner ribs
     for (let z = -length * 0.5; z <= length * 0.5 + 0.1; z += length / 5) {
-      const rib = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.18, 0.34, 8, 22, Math.PI), matTunnelRim);
-      rib.position.set(0, -0.3, z);
+      const isPortal = Math.abs(Math.abs(z) - length * 0.5) < 0.2;
+      const rib = new THREE.Mesh(
+        new THREE.TorusGeometry(innerR - 0.02, isPortal ? 0.42 : 0.22, 8, 22, Math.PI),
+        matTunnelRim
+      );
+      rib.position.set(0, -0.15, z);
       tg.add(rib);
     }
-    // Overhead sodium-warm LED strips & reflective side chevrons
+
+    // Overhead sodium-warm LED strips & reflective amber side chevrons
     for (let z = -length * 0.42; z <= length * 0.42 + 0.1; z += 7.5) {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 1.6), matTunnelLed);
-      lamp.position.set(0, radius - 0.65, z);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.8), matTunnelLed);
+      lamp.position.set(0, innerR - 0.22, z);
       tg.add(lamp);
       for (const side of [-1, 1]) {
-        const chev = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.9), matTunnelChev);
-        chev.position.set(side * (hw + 0.82), 1.6, z);
+        const chev = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.46, 0.95), matTunnelChev);
+        chev.position.set(side * (hw + 1.15), 1.65, z);
         tg.add(chev);
       }
     }
+
     spline.place(tg, centerS, 0, 0);
     group.add(tg);
     barnRanges.push({ s: centerS });
     // Grounded weathered rubble piles outside tunnel portal shoulders
     for (const mouth of [-length * 0.5 - 2.6, length * 0.5 + 2.6]) {
       for (const side of [-1, 1]) {
-        const rp = createRubblePile(matRubbleStone, 0.9 + ((Math.abs(centerS + side) % 3) * 0.16));
+        const rp = createRubblePile(matRubbleStone, 0.85 + ((Math.abs(centerS + side) % 3) * 0.16));
         spline.place(rp, centerS + mouth, side * (hw + 1.55), 0);
         group.add(rp);
       }
@@ -1802,12 +1807,12 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
           spline.place(bg, s + (side > 0 ? 8 : 0), side * (hw + 6.4 + bw * 0.5), 0.15); group.add(bg);
         }
       }
-      addGantry(start + 60, textures.highwaySign);
-      addWetTunnel(start + 100, 32);
+      addGantry(start + 46, textures.highwaySign);
+      addWetTunnel(start + 104, 34);
       if (len > 420) addGantry(end - 56, textures.highwaySign);
-      // Opening dark-mirror puddle & rubble detail
-      addPuddle(start + 34, -2.5);
-      addPuddle(start + 114, 2.2);
+      // Opening dark-mirror puddles
+      addPuddle(start + 32, -2.6);
+      addPuddle(start + 122, 2.2);
       const lCount = Math.ceil(len / 34) * 2 + 4;
       const lp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.12, 6.2, 7), matPole, lCount);
       const lb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 8), matLampGlow, lCount);
