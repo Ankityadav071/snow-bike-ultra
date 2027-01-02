@@ -364,6 +364,38 @@ export class AudioEngine {
     src.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
     src.start(t); src.stop(t + 0.3);
   }
+  public coin(combo = 1): void {
+    const p = Math.min(1.6, 1 + (combo - 1) * 0.06);
+    this.tone(980 * p, 1480 * p, 0.065, 'sine', 0.085);
+    setTimeout(() => this.tone(1560 * p, 1980 * p, 0.075, 'triangle', 0.045), 24);
+  }
+  public diamond(): void {
+    [1046.5, 1318.5, 1567.98, 2093].forEach((f, i) => {
+      setTimeout(() => this.tone(f, f * 1.04, 0.14, 'sine', 0.1), i * 38);
+    });
+  }
+  public feverStart(): void {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      setTimeout(() => this.tone(f, f * 1.08, 0.16, 'triangle', 0.12), i * 44);
+    });
+  }
+  public bellHorn(): void {
+    this.tone(1560, 1520, 0.12, 'sine', 0.11);
+    setTimeout(() => this.tone(1560, 1520, 0.16, 'sine', 0.1), 110);
+  }
+  public superBurst(): void {
+    this.tone(140, 880, 0.36, 'sawtooth', 0.16);
+    this.thunder();
+    setTimeout(() => this.tone(440, 1320, 0.32, 'triangle', 0.14), 80);
+  }
+  public bruiserHit(): void {
+    this.tone(110, 44, 0.24, 'square', 0.16);
+    this.tone(280, 110, 0.18, 'sawtooth', 0.11);
+  }
+  public droneZap(): void {
+    this.tone(1280, 260, 0.16, 'sawtooth', 0.12);
+    setTimeout(() => this.tone(720, 180, 0.14, 'square', 0.08), 35);
+  }
   public finish(): void {
     [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
       setTimeout(() => this.tone(n, n, i === 3 ? 0.48 : 0.18, 'triangle', 0.15), i * 100);

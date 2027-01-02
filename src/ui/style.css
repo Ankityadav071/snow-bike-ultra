@@ -1184,3 +1184,343 @@ html, body {
 
 .toast.boss { background: rgba(196, 36, 36, 0.94); border-color: rgba(255, 224, 128, 0.85); }
 
+/* === v7: Android App Rework — 7-Act Strip, Bottom-Drawer 3D Garage, Super, Rank & Pause === */
+.toast { top: 152px; }
+.story-banner { top: 196px; }
+
+.coin-pill {
+  border-color: rgba(255, 214, 72, 0.62);
+  color: #fff2b2;
+}
+
+.rank-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 900;
+  min-width: 17px;
+  text-align: center;
+  padding: 2px 4px;
+  border-radius: 5px;
+  line-height: 1;
+}
+.rank-tag.r-d { background: rgba(255, 255, 255, 0.14); color: rgba(235, 242, 250, 0.85); }
+.rank-tag.r-c { background: rgba(74, 164, 255, 0.85); color: #051629; }
+.rank-tag.r-b { background: rgba(38, 206, 124, 0.9); color: #041d11; }
+.rank-tag.r-a { background: linear-gradient(135deg, #ffae2b, #ff6c1a); color: #1c0c00; }
+.rank-tag.r-s {
+  background: linear-gradient(135deg, #ffe55e, #ff4b72);
+  color: #1c0808;
+  box-shadow: 0 0 10px rgba(255, 198, 66, 0.72);
+}
+
+.pu-pill.fever {
+  background: linear-gradient(135deg, rgba(242, 146, 10, 0.94), rgba(255, 62, 62, 0.92));
+  border: 1px solid rgba(255, 240, 168, 0.92);
+  color: #fff;
+}
+
+.level-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  max-width: 390px;
+  padding: 2px 4px 4px;
+  flex-wrap: wrap;
+}
+.level-strip .lvl-pill {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 8.5px;
+  letter-spacing: 0.3px;
+}
+
+.overlay.garage-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.strike-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.combo-pips {
+  display: flex;
+  gap: 3px;
+}
+.combo-pips i {
+  display: block;
+  width: 10px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+.combo-pips i.on {
+  background: #ffcf42;
+  transform: scaleY(1.3);
+  box-shadow: 0 0 6px rgba(255, 207, 66, 0.8);
+}
+
+.super-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1;
+  border-color: rgba(110, 212, 255, 0.45);
+  background: rgba(10, 26, 46, 0.72);
+  opacity: 0.78;
+}
+.super-btn small {
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  color: #bfe9ff;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.super-btn.ready {
+  opacity: 1;
+  background: linear-gradient(135deg, rgba(255, 110, 18, 0.96), rgba(255, 210, 48, 0.96));
+  color: #1f0e00;
+  border-color: #fff;
+  animation: superPulse 0.65s ease-in-out infinite alternate;
+}
+.super-btn.ready small { color: #1f0e00; }
+@keyframes superPulse {
+  from { transform: scale(1); box-shadow: 0 0 14px rgba(255, 168, 32, 0.7); }
+  to { transform: scale(1.08); box-shadow: 0 0 26px rgba(255, 224, 68, 0.95); }
+}
+
+/* Bottom-half 3D Garage Drawer — leaves upper 48% completely clear for live orbiting 3D Hero+Vehicle! */
+.garage-drawer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 8px max(8px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  z-index: 22;
+  background: linear-gradient(180deg, rgba(5, 12, 22, 0) 0%, rgba(5, 12, 22, 0) 44%, rgba(5, 12, 22, 0.72) 66%, rgba(5, 12, 22, 0.88) 100%);
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+.garage-drawer.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.drawer-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 404px;
+  height: 50dvh;
+  max-height: 410px;
+  min-height: 290px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 11px 10px;
+  border-radius: 22px 22px 18px 18px;
+  background: rgba(9, 18, 32, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.55);
+}
+.garage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.g-tab {
+  border: none;
+  background: transparent;
+  color: rgba(220, 234, 248, 0.78);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.g-tab.active {
+  background: linear-gradient(135deg, #f8cc44, #d98908);
+  color: #1c1000;
+}
+.garage-body {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 2px;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.livery-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 5px 10px;
+  margin-bottom: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(230, 240, 252, 0.88);
+}
+.livery-inline .livery-dot { width: 19px; height: 19px; }
+
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+.roster-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.roster-card.equipped {
+  border-color: var(--gold);
+  background: rgba(245, 200, 75, 0.12);
+  box-shadow: 0 0 14px rgba(245, 200, 75, 0.25);
+}
+.rc-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rc-emoji { font-size: 21px; line-height: 1; flex-shrink: 0; }
+.rc-top strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-top small {
+  display: block;
+  font-size: 8.5px;
+  color: rgba(210, 228, 246, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stat-bars div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 7.5px;
+  font-weight: 800;
+  color: rgba(215, 232, 248, 0.72);
+}
+.stat-bars span { width: 22px; flex-shrink: 0; }
+.stat-bars i {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.stat-bars b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #32a8ff, #f5c84b);
+  border-radius: 999px;
+}
+.hero-perk {
+  font-size: 9px;
+  font-weight: 700;
+  color: #9be8ff;
+  background: rgba(45, 200, 255, 0.12);
+  border: 1px solid rgba(45, 200, 255, 0.28);
+  border-radius: 8px;
+  padding: 3px 6px;
+  text-align: center;
+}
+.hero-super {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #ffe078;
+  text-align: center;
+  letter-spacing: 0.4px;
+}
+.roster-card .buy-btn {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 10px;
+}
+
+.pause-card {
+  width: 100%;
+  max-width: 280px;
+  background: rgba(10, 20, 34, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 22px;
+  padding: 20px 18px;
+  text-align: center;
+  color: var(--ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(18px);
+}
+.pause-card h3 {
+  margin: 0 0 14px;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: var(--gold);
+}
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pause-actions .btn-primary {
+  width: 100%;
+  padding: 11px 16px;
+  font-size: 13px;
+}
+
+.webgl-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  text-align: center;
+  color: #f4f8fc;
+  background: linear-gradient(160deg, #0b192c, #173456);
+  z-index: 60;
+}
+.webgl-fallback h2 { color: var(--gold); margin: 0 0 10px; }
+.webgl-fallback p { margin: 0; font-size: 13px; line-height: 1.5; opacity: 0.9; }

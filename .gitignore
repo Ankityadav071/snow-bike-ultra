@@ -5,3 +5,7 @@ dist
 .vercel
 .env
 .env.local
+android/debug.keystore
+android/build/
+android/assets/www/
+dist-android/

@@ -4,85 +4,25 @@ import { createSnowMaterial } from '../engine/SnowMaterial';
 import { createWaterMaterial, type WaterSystem } from '../engine/WaterMaterial';
 import { TrackSpline } from '../track/TrackSpline';
 import { AssetsFactory } from '../entities/AssetsFactory';
+import {
+  LEVEL_METAS,
+  type BiomeId,
+  type LevelId,
+  type LevelMeta
+} from './levels-data';
+import {
+  createCityBus,
+  createDiamondRefs,
+  createGoldCoinRefs,
+  createRiotBruiser,
+  createSedanCar,
+  createSpeedBreaker,
+  createSurgePowerUpRefs,
+  createSyndicateDrone,
+  createWetPuddle
+} from '../entities/TrafficAndEnemies';
 
-export type BiomeId =
-  | 'delhi'
-  | 'desert'
-  | 'farm'
-  | 'coastal'
-  | 'temple'
-  | 'monsoon'
-  | 'mountain'
-  | 'snow';
-
-export type LevelId = 1 | 2 | 3 | 4;
-
-export interface LevelMeta {
-  id: LevelId;
-  shortLabel: string;
-  title: string;
-  badge: string;
-  subtitle: string;
-  trackLength: number;
-  biomes: BiomeId[];
-  isEndless?: boolean;
-  actTag?: string;
-  bossName?: string;
-  introLine?: string;
-  bossLine?: string;
-}
-
-export const LEVEL_METAS: LevelMeta[] = [
-  {
-    id: 1,
-    shortLabel: 'LVL 1',
-    title: 'DILLI TO<br/>HIMALAYA',
-    badge: 'Act 1 · Rescue Meera',
-    subtitle: 'Delhi → Farms → Temples → Mountains → Snow',
-    trackLength: 2600,
-    biomes: ['delhi', 'farm', 'temple', 'mountain', 'snow'],
-    actTag: 'ACT 1',
-    bossName: 'BHOOT BIKER',
-    introLine: 'DON BHAIRAVA: "Meera mere paas hai… Himalaya aa ke le ja!"',
-    bossLine: 'BHOOT BIKER: "Ruk ja! Yeh highway tera aakhri safar hai!"'
-  },
-  {
-    id: 2,
-    shortLabel: 'LVL 2',
-    title: 'DESERT TO<br/>MONSOON',
-    badge: 'Act 2 · The Chase',
-    subtitle: 'Thar Desert → Goa Coast → Monsoon Ghats',
-    trackLength: 2100,
-    biomes: ['desert', 'coastal', 'monsoon'],
-    actTag: 'ACT 2',
-    bossName: 'CHAKRA DON',
-    introLine: 'MEERA: "Thar se Goa le ja rahe hain… jaldi aao!"',
-    bossLine: 'CHAKRA DON: "Toofan mein mere samne tik nahi payega!"'
-  },
-  {
-    id: 3,
-    shortLabel: 'LVL 3',
-    title: 'GRAND<br/>BHARAT',
-    badge: 'Final Act · Save Meera',
-    subtitle: 'Delhi → Thar → Farms → Goa → Temples → Ghats → Snow',
-    trackLength: 4000,
-    biomes: ['delhi', 'desert', 'farm', 'coastal', 'temple', 'monsoon', 'mountain', 'snow'],
-    actTag: 'FINAL ACT',
-    bossName: 'DON BHAIRAVA',
-    introLine: 'MEERA: "Aakhri jung hai… Bhairava ko tod do!"',
-    bossLine: 'DON BHAIRAVA: "Aaj ya tu bachega… ya meri duniya!"'
-  },
-  {
-    id: 4,
-    shortLabel: '∞ LOOP',
-    title: 'ENDLESS<br/>HIGHWAY',
-    badge: '∞ Loop · 8 Biomes',
-    subtitle: 'Infinite India Circuit · 3 Hearts · Speed Escalates',
-    trackLength: 4000,
-    biomes: ['delhi', 'desert', 'farm', 'coastal', 'temple', 'monsoon', 'mountain', 'snow'],
-    isEndless: true
-  }
-];
+export { LEVEL_METAS, type BiomeId, type LevelId, type LevelMeta };
 
 export interface BiomePalette {
   id: BiomeId;
@@ -184,10 +124,32 @@ export interface JourneyObstacle {
   halfW: number;
   halfL: number;
   clearH: number;
-  type: 'auto' | 'truck' | 'scooter' | 'zombie' | 'barricade' | 'tractor' | 'hay' | 'pumpkin' | 'rock' | 'wall' | 'overhead' | 'bomb';
+  type:
+    | 'auto'
+    | 'truck'
+    | 'bus'
+    | 'car'
+    | 'scooter'
+    | 'zombie'
+    | 'bruiser'
+    | 'drone'
+    | 'barricade'
+    | 'tractor'
+    | 'hay'
+    | 'pumpkin'
+    | 'rock'
+    | 'wall'
+    | 'overhead'
+    | 'bomb'
+    | 'speedbump'
+    | 'puddle';
   clearedGiven?: boolean;
   nearMissGiven?: boolean;
   smashed?: boolean;
+  hp?: number;
+  maxHp?: number;
+  blinkerTimer?: number;
+  laneSwitchDone?: boolean;
   mesh?: THREE.Object3D;
   baseS?: number;
   baseX?: number;
@@ -220,6 +182,9 @@ export interface JourneyBoss {
 }
 
 export interface JourneyBottle {
+  kind: 'coin' | 'bottle' | 'diamond';
+  value: number;
+  scoreVal: number;
   s: number;
   x: number;
   y: number;
@@ -233,7 +198,7 @@ export interface JourneyBottle {
 }
 
 export interface JourneyPowerUp {
-  type: 'magnet' | 'shield';
+  type: 'magnet' | 'shield' | 'surge';
   s: number;
   x: number;
   y: number;
@@ -1553,19 +1518,33 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   };
 
   const makeBottle = createBottleGeometryRefs();
+  const makeCoin = createGoldCoinRefs();
+  const makeDiamond = createDiamondRefs();
   const makeMagnet = createMagnetMeshRefs();
   const makeShield = createShieldMeshRefs();
+  const makeSurge = createSurgePowerUpRefs();
 
-  const addBottle = (s: number, x: number, y = 0.88) => {
-    const mesh = makeBottle();
+  const addPickup = (kind: 'coin' | 'bottle' | 'diamond', s: number, x: number, y = 0.92) => {
+    const mesh = kind === 'coin' ? makeCoin() : kind === 'diamond' ? makeDiamond() : makeBottle();
     const f = spline.getFrame(s);
     const basePos = f.pos.clone().addScaledVector(f.right, x).addScaledVector(f.up, y);
     mesh.position.copy(basePos);
     group.add(mesh);
-    bottles.push({ s, x, y, collected: false, mesh, basePos, origPos: basePos.clone(), origS: s, origX: x, phase: s * 0.27 });
+    const value = kind === 'diamond' ? 25 : kind === 'bottle' ? 5 : 1;
+    const scoreVal = kind === 'diamond' ? 200 : kind === 'bottle' ? 60 : 25;
+    bottles.push({ kind, value, scoreVal, s, x, y, collected: false, mesh, basePos, origPos: basePos.clone(), origS: s, origX: x, phase: s * 0.27 });
   };
-  const addPowerUp = (type: 'magnet' | 'shield', s: number, x: number, y = 1.02) => {
-    const mesh = type === 'magnet' ? makeMagnet() : makeShield();
+  const addBottle = (s: number, x: number, y = 0.88) => addPickup('bottle', s, x, y);
+  const addCoin = (s: number, x: number, y = 0.86) => addPickup('coin', s, x, y);
+  const addDiamond = (s: number, x: number, y = 1.65) => addPickup('diamond', s, x, y);
+  const addCoinWeave = (s0: number, count: number, spacing: number, startX: number, endX: number, y = 0.88) => {
+    for (let i = 0; i < count; i++) {
+      const t = count > 1 ? i / (count - 1) : 0;
+      addCoin(s0 + i * spacing, THREE.MathUtils.lerp(startX, endX, t), y);
+    }
+  };
+  const addPowerUp = (type: 'magnet' | 'shield' | 'surge', s: number, x: number, y = 1.02) => {
+    const mesh = type === 'magnet' ? makeMagnet() : type === 'surge' ? makeSurge() : makeShield();
     const f = spline.getFrame(s);
     const basePos = f.pos.clone().addScaledVector(f.right, x).addScaledVector(f.up, y);
     mesh.position.copy(basePos);
@@ -1573,19 +1552,24 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     powerups.push({ type, s, x, y, collected: false, mesh, basePos, phase: s * 0.31 });
   };
   const addBottleLine = (s0: number, count: number, spacing: number, x: number, y = 0.92) => {
-    for (let i = 0; i < count; i++) addBottle(s0 + i * spacing, x, y);
+    for (let i = 0; i < count; i++) {
+      if (i % 3 === 1) addBottle(s0 + i * spacing, x, y);
+      else addCoin(s0 + i * spacing, x, y);
+    }
   };
   const addBottleArc = (sCenter: number, x: number, span: number, peakH: number, count = 5) => {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
-      addBottle(sCenter - span / 2 + t * span, x, 1.15 + Math.sin(t * Math.PI) * peakH);
+      const y = 1.15 + Math.sin(t * Math.PI) * peakH;
+      if (i === Math.floor(count / 2) && peakH >= 3.2) addDiamond(sCenter - span / 2 + t * span, x, y);
+      else if (i % 2 === 0) addCoin(sCenter - span / 2 + t * span, x, y);
+      else addBottle(sCenter - span / 2 + t * span, x, y);
     }
   };
   const addRamp = (s: number, x: number, launchVy = 15.2, label?: string, width = 3.6, length = 8.6, height = 2.0) => {
     const mesh = factory.createBoostRamp(width, length, height);
     spline.place(mesh, s, x, 0); group.add(mesh);
     ramps.push({ s, x, width, length, height, launchVy, halfW: width * 0.56, triggered: false, label });
-    // Leading reflective cones & painted strip framing the ramp approach for unmistakable sightlines
     pushCone(s - length * 0.5 - 3.6, x - width * 0.58);
     pushCone(s - length * 0.5 - 3.6, x + width * 0.58);
     placeWarningStrip(s - length * 0.5 - 1.8, x);
@@ -1593,13 +1577,55 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
   const addAuto = (s: number, x: number, moveSpeed = 0, minS = 0, maxS = trackLength) => {
     const auto = createAutoRickshaw(autoMats);
     spline.place(auto, s, x, 0); group.add(auto);
-    obstacles.push({ s, x, halfW: 0.92, halfL: 1.55, clearH: 2.02, type: 'auto', mesh: auto, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0 });
+    obstacles.push({ s, x, halfW: 0.92, halfL: 1.55, clearH: 2.02, type: 'auto', mesh: auto, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0, blinkerTimer: 0, laneSwitchDone: false });
+  };
+  const busPalette: Array<[string, string]> = [['#168a4b', '#f5d24b'], ['#d9541a', '#fff0a6'], ['#1b63b8', '#ffffff']];
+  let busIdx = 0;
+  const addBus = (s: number, x: number, moveSpeed = 5.4, minS = 0, maxS = trackLength) => {
+    const [bCol, sCol] = busPalette[busIdx++ % busPalette.length];
+    const bus = createCityBus(autoMats, bCol, sCol);
+    spline.place(bus, s, x, 0); group.add(bus);
+    obstacles.push({ s, x, halfW: 1.32, halfL: 4.75, clearH: 3.45, type: 'bus', mesh: bus, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0 });
+  };
+  const carPalette = ['#e24432', '#dce4ec', '#1a759f', '#f4a216'];
+  let carIdx = 0;
+  const addCar = (s: number, x: number, moveSpeed = 10.5, minS = 0, maxS = trackLength) => {
+    const car = createSedanCar(autoMats, carPalette[carIdx++ % carPalette.length]);
+    spline.place(car, s, x, 0); group.add(car);
+    obstacles.push({ s, x, halfW: 0.96, halfL: 2.05, clearH: 1.82, type: 'car', mesh: car, baseS: s, baseX: x, moveSpeed, targetX: x, minS, maxS, dodgeTilt: 0 });
   };
   let zombieIdx = 0;
   const addZombie = (s: number, x: number) => {
     const z = createZombie(autoMats.matShadow, zombieIdx++);
     spline.place(z, s, x, 0); group.add(z);
-    obstacles.push({ s, x, halfW: 0.56, halfL: 0.52, clearH: 1.68, type: 'zombie', mesh: z, baseS: s, baseX: x, targetX: x, dodgeTilt: 0 });
+    obstacles.push({ s, x, halfW: 0.56, halfL: 0.52, clearH: 1.68, type: 'zombie', hp: 1, maxHp: 1, mesh: z, baseS: s, baseX: x, targetX: x, dodgeTilt: 0 });
+  };
+  const addBruiser = (s: number, x: number) => {
+    const br = createRiotBruiser(autoMats.matShadow);
+    spline.place(br, s, x, 0); group.add(br);
+    obstacles.push({ s, x, halfW: 0.72, halfL: 0.65, clearH: 2.15, type: 'bruiser', hp: 2, maxHp: 2, mesh: br, baseS: s, baseX: x, targetX: x, dodgeTilt: 0 });
+  };
+  const addDrone = (s: number, x: number) => {
+    const dr = createSyndicateDrone();
+    spline.place(dr, s, x, 0); group.add(dr);
+    obstacles.push({ s, x, halfW: 0.98, halfL: 0.72, clearH: 3.1, type: 'drone', hp: 1, maxHp: 1, mesh: dr, baseS: s, baseX: x, targetX: x, dodgeTilt: 0 });
+  };
+  const baseBreaker = createSpeedBreaker(hw * 1.9);
+  const addSpeedBreaker = (s: number) => {
+    const m = baseBreaker.clone();
+    spline.place(m, s, 0, 0.04); group.add(m);
+    obstacles.push({ s, x: 0, halfW: hw - 0.5, halfL: 0.85, clearH: 0.25, type: 'speedbump', mesh: m });
+  };
+  const basePuddle = createWetPuddle();
+  const addPuddle = (s: number, x: number) => {
+    const m = basePuddle.clone();
+    const f = spline.getFrame(s);
+    m.position.copy(f.pos).addScaledVector(f.right, x).addScaledVector(f.up, 0.05);
+    const mat4 = new THREE.Matrix4().makeBasis(f.right, f.up, f.fwd.clone().negate());
+    m.quaternion.setFromRotationMatrix(mat4);
+    m.rotateX(-Math.PI / 2);
+    group.add(m);
+    obstacles.push({ s, x, halfW: 1.55, halfL: 2.35, clearH: 0.2, type: 'puddle', mesh: m });
   };
   const scooterPalette = [['#d8dde4', '#2d6fa8'], ['#c22b2b', '#e2c268'], ['#1d6e58', '#f2e8dc'], ['#2a394e', '#e07a24']];
   let scooterIdx = 0;
@@ -2058,19 +2084,47 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     }
     void safeStart;
 
-    // Guaranteed power-up, scooter, Dhaba, Prayer Flags & Zombie variety per biome segment!
-    if (id !== 'delhi') {
-      const puType: 'magnet' | 'shield' = segIdx % 2 === 0 ? 'magnet' : 'shield';
-      const puX = id === 'coastal' ? -2.2 : id === 'monsoon' ? 2.1 : 0;
-      addPowerUp(puType, start + Math.min(125, len * 0.28), puX);
-      if (len > 420) {
-        const puType2: 'magnet' | 'shield' = puType === 'magnet' ? 'shield' : 'magnet';
-        addPowerUp(puType2, start + len * 0.66, -puX || -2.2);
-      }
+    // Guaranteed power-up (magnet/shield/2x surge), scooter, Dhaba, Prayer Flags & Coin/Enemy variety!
+    const puCycle: Array<'magnet' | 'shield' | 'surge'> = ['magnet', 'surge', 'shield'];
+    const puType = puCycle[(segIdx + levelId) % 3];
+    const puX = id === 'coastal' ? -3.6 : id === 'monsoon' ? 3.6 : 0;
+    if (start + Math.min(115, len * 0.24) < safeEnd - 20) {
+      addPowerUp(puType, start + Math.min(115, len * 0.24), puX);
     }
+    if (len > 420) {
+      const puType2 = puCycle[(segIdx + levelId + 1) % 3];
+      addPowerUp(puType2, start + len * 0.64, puX === 0 ? -3.6 : -puX);
+    }
+
+    // Gold Coin weaves & bonus Diamonds along 3 clean lanes (-3.6, 0, +3.6)
+    for (let cs = start + 34; cs < safeEnd - 30; cs += 160) {
+      const laneA = [-3.6, 0, 3.6][Math.floor(cs / 160) % 3];
+      const laneB = [-3.6, 0, 3.6][(Math.floor(cs / 160) + 1) % 3];
+      addCoinWeave(cs, 5, 5.2, laneA, laneB, 0.88);
+    }
+    if (len > 300) addDiamond(start + len * 0.5, 0, 1.55);
+
+    // City Buses, Moving Cars, Speed Breakers & Wet Puddles!
+    if (id === 'delhi' || id === 'coastal' || id === 'desert' || id === 'farm' || id === 'monsoon') {
+      const busS = start + Math.min(275, len * 0.36);
+      if (busS < safeEnd - 35) addBus(busS, segIdx % 2 === 0 ? -3.6 : 3.6, 5.2, start + 30, safeEnd);
+      const carS = start + Math.min(142, len * 0.21);
+      if (carS < safeEnd - 25) addCar(carS, segIdx % 2 === 0 ? 3.6 : -3.6, 10.2, start + 24, safeEnd);
+      if (len > 500) addCar(start + len * 0.58, 0, 9.4, start + len * 0.25, safeEnd);
+    }
+    if (id === 'delhi' || id === 'farm' || id === 'temple' || id === 'monsoon') {
+      const sbS = start + Math.min(220, len * 0.32);
+      if (sbS < safeEnd - 20) addSpeedBreaker(sbS);
+    }
+    if (id === 'delhi' || id === 'monsoon' || id === 'coastal' || id === 'mountain') {
+      const pudS = start + Math.min(182, len * 0.44);
+      if (pudS < safeEnd - 20) addPuddle(pudS, segIdx % 2 === 0 ? -3.6 : 3.6);
+      if (id === 'monsoon' && start + 320 < safeEnd - 20) addPuddle(start + 320, 0);
+    }
+
     if (id === 'desert' || id === 'farm' || id === 'coastal' || id === 'temple') {
-      addScooter(start + Math.min(165, len * 0.34), 4.1, 7.8, start + 30, safeEnd);
-      if (len > 460) addScooter(start + len * 0.72, -4.1, 7.4, start + len * 0.45, safeEnd);
+      addScooter(start + Math.min(165, len * 0.34), 3.6, 7.8, start + 30, safeEnd);
+      if (len > 460) addScooter(start + len * 0.72, -3.6, 7.4, start + len * 0.45, safeEnd);
     }
 
     // Authentic Indian SHARMA DHABA · CHAI roadside stalls!
@@ -2090,19 +2144,23 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       }
     }
 
-    // Monster Zombie road-blockers & Subway-Surfers Overhead Slide Gates for rhythmic action!
+    // 3 Enemy Types: Street Zombies, Armored Riot Bruisers (2 HP), & Aerial Syndicate Drones!
     if (!isEndless || segIdx % 2 === 0) {
       const zS1 = id === 'delhi' ? start + 148 : start + Math.min(205, len * 0.44);
-      if (zS1 < safeEnd - 15) addZombie(zS1, id === 'delhi' ? 2.6 : (segIdx % 2 === 0 ? -2.2 : 2.3));
-      if (len > 360) {
-        const zS2 = start + len * 0.72;
-        if (zS2 < safeEnd - 12) addZombie(zS2, segIdx % 2 === 0 ? 2.2 : -2.1);
+      if (zS1 < safeEnd - 15) addZombie(zS1, id === 'delhi' ? 3.6 : (segIdx % 2 === 0 ? -3.6 : 3.6));
+      if (len > 300) {
+        const brS = start + len * 0.56;
+        if (brS < safeEnd - 15) addBruiser(brS, segIdx % 2 === 0 ? 0 : -3.6);
+      }
+      if (len > 340) {
+        const drS = start + len * 0.68;
+        if (drS < safeEnd - 15) addDrone(drS, segIdx % 2 === 0 ? 3.6 : 0);
       }
       if (len > 480) {
-        const zS3 = start + len * 0.86;
+        const zS3 = start + len * 0.84;
         if (zS3 < safeEnd - 12) {
-          addZombie(zS3, -1.8);
-          addZombie(zS3 + 8, 2.1);
+          addZombie(zS3, -3.6);
+          addBruiser(zS3 + 12, 3.6);
         }
       }
     }
@@ -2125,8 +2183,29 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
     }
   });
 
+  // Crisp instanced 3-lane dashed highway guide lines (separating lanes -3.6 / 0 / +3.6!)
+  const dashCount = Math.ceil(trackLength / 10) * 2 + 4;
+  const dashGeo = new THREE.PlaneGeometry(0.18, 3.6);
+  dashGeo.rotateX(-Math.PI / 2);
+  const dashMat = new THREE.MeshBasicMaterial({ color: '#eef4fa', transparent: true, opacity: 0.44, depthWrite: false });
+  const dashInst = new THREE.InstancedMesh(dashGeo, dashMat, dashCount);
+  let di = 0;
+  for (let s = 8; s < trackLength - 8; s += 10) {
+    for (const lx of [-2.05, 2.05]) {
+      if (di >= dashCount) break;
+      spline.place(dummy, s, lx, 0.055);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      dashInst.setMatrixAt(di++, dummy.matrix);
+    }
+  }
+  dashInst.count = di;
+  dashInst.instanceMatrix.needsUpdate = true;
+  group.add(dashInst);
+
   // Authentic NH-44 Yellow-and-White Kilometer Milestone Stones every 500m (+ opening 0 KM!)
-  const startMs = createMilestoneStone(levelId === 2 ? 'THAR' : 'DELHI', '0 KM');
+  const startLabel = level.biomes[0] === 'desert' ? 'THAR' : level.biomes[0] === 'coastal' ? 'GOA' : level.biomes[0] === 'mountain' ? 'PEAK' : 'DELHI';
+  const startMs = createMilestoneStone(startLabel, '0 KM');
   startMs.scale.setScalar(1.22);
   spline.place(startMs, 52, hw + 0.25, 0.22);
   startMs.rotateY(-0.12);
@@ -2173,8 +2252,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
 
     const lastSeg = segments[segments.length - 1];
     const bossStart = Math.max(lastSeg.start + 30, trackLength - 460);
-    const accentCol = levelId === 1 ? '#e62a2a' : levelId === 2 ? '#a238ff' : '#ffaa00';
-    const bossRig = createBossSUV(accentCol);
+    const bossRig = createBossSUV(level.bossAccent || '#e62a2a');
     bossRig.mesh.visible = false;
     group.add(bossRig.mesh);
     boss = {
@@ -2214,7 +2292,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       for (let i = 0; i < bottles.length; i++) {
         const b = bottles[i];
         if (b.collected || distS(b.s, playerS) > 165) continue;
-        b.mesh.rotation.y = time * 2.1 + b.phase;
+        b.mesh.rotation.y = time * (b.kind === 'coin' ? 3.2 : 2.1) + b.phase;
         b.mesh.position.x = b.basePos.x;
         b.mesh.position.z = b.basePos.z;
         b.mesh.position.y = b.basePos.y + Math.sin(time * 3.4 + b.phase) * 0.14;
@@ -2236,31 +2314,51 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
         const obs = obstacles[i];
         if (!obs.mesh || obs.smashed) continue;
         if (distS(obs.s, playerS) > 175) continue;
-        if (obs.type === 'zombie') {
+        if (obs.type === 'zombie' || obs.type === 'bruiser') {
           const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
           if (hasDodge && obs.targetX !== undefined) {
             obs.x = THREE.MathUtils.lerp(obs.x, obs.targetX, 1 - Math.exp(-6.5 * dt));
           }
           spline.place(obs.mesh, obs.s, obs.x, 0);
-          obs.mesh.rotateZ(Math.sin(time * 5.2 + i * 1.3) * 0.14);
+          obs.mesh.rotateZ(Math.sin(time * (obs.type === 'bruiser' ? 4.0 : 5.2) + i * 1.3) * 0.12);
           continue;
         }
-        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter') continue;
+        if (obs.type === 'drone') {
+          const sweep = Math.sin(time * 1.6 + i) * 0.65;
+          spline.place(obs.mesh, obs.s, obs.x + sweep, Math.sin(time * 4.4 + i) * 0.18);
+          obs.mesh.rotateY(time * 0.8);
+          continue;
+        }
+        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter' && obs.type !== 'bus' && obs.type !== 'car') continue;
         const spd = obs.moveSpeed ?? 0;
+        const ahead = obs.s - playerS;
+        // Express Auto blinks and subtly shifts 1 lane when approaching!
+        if (obs.type === 'auto' && spd > 0 && !obs.laneSwitchDone && ahead > 18 && ahead < 44 && i % 3 === 0) {
+          obs.laneSwitchDone = true;
+          const dir = obs.x > 0 ? -1 : 1;
+          obs.targetX = Math.max(-3.6, Math.min(3.6, obs.x + dir * 3.6));
+          obs.blinkerTimer = 1.1;
+        }
+        if (obs.blinkerTimer && obs.blinkerTimer > 0) {
+          obs.blinkerTimer = Math.max(0, obs.blinkerTimer - dt);
+        }
         const hasDodge = obs.targetX !== undefined && Math.abs(obs.targetX - obs.x) > 0.02;
         if (spd > 0 && obs.minS !== undefined && obs.maxS !== undefined) {
           obs.s += spd * dt;
-          if (obs.s > obs.maxS) obs.s = obs.minS;
+          if (obs.s > obs.maxS) {
+            obs.s = obs.minS;
+            obs.laneSwitchDone = false;
+          }
         }
         if (hasDodge && obs.targetX !== undefined) {
           const prevX = obs.x;
-          obs.x = THREE.MathUtils.lerp(obs.x, obs.targetX, 1 - Math.exp(-6.5 * dt));
-          obs.dodgeTilt = THREE.MathUtils.lerp(obs.dodgeTilt ?? 0, (prevX - obs.x) * 1.4, 1 - Math.exp(-10 * dt));
+          obs.x = THREE.MathUtils.lerp(obs.x, obs.targetX, 1 - Math.exp(-5.2 * dt));
+          obs.dodgeTilt = THREE.MathUtils.lerp(obs.dodgeTilt ?? 0, (prevX - obs.x) * 1.2, 1 - Math.exp(-10 * dt));
         } else if (obs.dodgeTilt) {
           obs.dodgeTilt *= Math.exp(-8 * dt);
         }
         if (spd > 0 || hasDodge || Math.abs(obs.dodgeTilt ?? 0) > 0.01) {
-          const bounce = Math.sin(time * 16 + i) * (spd > 0 ? 0.028 : 0.0);
+          const bounce = Math.sin(time * 16 + i) * (spd > 0 ? 0.026 : 0.0);
           spline.place(obs.mesh, obs.s, obs.x, bounce);
           obs.mesh.rotateZ(obs.dodgeTilt ?? 0);
         }
@@ -2300,10 +2398,9 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       let anyDodged = false;
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
-        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'scooter' && obs.type !== 'zombie') continue;
+        if (obs.type !== 'auto' && obs.type !== 'truck' && obs.type !== 'bus' && obs.type !== 'car' && obs.type !== 'scooter' && obs.type !== 'zombie') continue;
         const ahead = obs.s - playerS;
         if (ahead > -2 && ahead < 58 && Math.abs(obs.x - playerX) < 4.6) {
-          // Always dodge AWAY from the bike toward the side with MORE open road space!
           const spaceLeft = obs.x + (PLAYER_LIMIT_X - 0.8);
           const spaceRight = (PLAYER_LIMIT_X - 0.8) - obs.x;
           let shiftDir = obs.x >= playerX ? 1 : -1;
@@ -2329,6 +2426,7 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
         obs.clearedGiven = false; obs.nearMissGiven = false;
+        if (obs.maxHp) obs.hp = obs.maxHp;
         if (obs.type === 'bomb') {
           obs.smashed = true;
           if (obs.mesh) obs.mesh.visible = false;
@@ -2350,6 +2448,8 @@ export function buildWorldForLevel(levelId: LevelId, textures: PBRTextureSet, su
         }
         if (obs.baseS !== undefined) obs.s = obs.baseS;
         if (obs.baseX !== undefined) { obs.x = obs.baseX; obs.targetX = obs.baseX; }
+        if (obs.maxHp) obs.hp = obs.maxHp;
+        obs.laneSwitchDone = false; obs.blinkerTimer = 0;
         obs.dodgeTilt = 0; obs.nearMissGiven = false; obs.smashed = false;
         if (obs.mesh) { obs.mesh.visible = true; spline.place(obs.mesh, obs.s, obs.x, 0); }
       }
