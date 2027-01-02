@@ -27,10 +27,30 @@ npm run build
 echo "[2/7] Generating Android launcher icons..."
 python3 "${ROOT}/scripts/generate_android_icons.py"
 
-echo "[3/7] Staging web assets into android/assets/www..."
+echo "[3/7] Staging and optimizing web assets into android/assets/www..."
 rm -rf "$BUILD_DIR" "$WWW_DIR"
 mkdir -p "$BUILD_DIR/compiled" "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex" "$WWW_DIR" "$OUT_DIR"
 cp -R "${ROOT}/dist/." "$WWW_DIR/"
+python3 - <<'PY' "$WWW_DIR/textures"
+import sys
+from pathlib import Path
+from PIL import Image
+
+tex_dir = Path(sys.argv[1])
+if tex_dir.exists():
+    before = sum(p.stat().st_size for p in tex_dir.rglob("*.png"))
+    for p in tex_dir.rglob("*.png"):
+        im = Image.open(p)
+        if max(im.size) > 512:
+            im.thumbnail((512, 512), Image.Resampling.LANCZOS)
+        if "normal" not in p.name and im.mode == "RGB":
+            im = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+        elif "normal" not in p.name and im.mode == "RGBA" and "rgba" not in p.name and "puff" not in p.name:
+            im = im.convert("RGB").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+        im.save(p, format="PNG", optimize=True)
+    after = sum(p.stat().st_size for p in tex_dir.rglob("*.png"))
+    print(f"Optimized Android textures: {before/1024/1024:.2f}MB -> {after/1024/1024:.2f}MB")
+PY
 
 echo "[4/7] Compiling resources and linking APK shell with aapt2..."
 "$AAPT2" compile --dir "${ROOT}/android/res" -o "$BUILD_DIR/compiled/res.zip"
